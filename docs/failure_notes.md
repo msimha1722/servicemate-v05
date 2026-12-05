@@ -1,0 +1,95 @@
+# Failure notes (for Task 7(b))
+
+## First lab run
+
+Log: `logs/lab_check_run1.jsonl` (unedited). Model `llama3.1:8b` (Q4_K_M), Ollama 0.40.21, temperature 0, seed 42, one pass.
+ReAct run `b2270eac`: 9/12. Baseline run `286a11e0`: 6/12.
+
+| Case | What went wrong (step) | Evidence in the log | Fix |
+|---|---|---|---|
+| M1-03 | Plan: asked for the new date although it was given, and never looked up the booking | `llm_call` step 1, action `ask_user` | `list_my_bookings` and `cancel_booking` descriptions say to look details up first |
+| M1-04 | Plan: asked for a booking ID it could look up; the second ask was dropped | `llm_call` step 1, action `ask_user` | Same as M1-03 |
+| M1-11 | Observe: after a temporary failure the model gave up | `tool_call` `TOOL_UNAVAILABLE`, then `ask_user` | The tool layer retries once with the same action ID |
+| M1-07 (passed) | Respond: said R101 was "not available" when it is too small | `tool_call` result, then `ask_user` message | Availability results now give the reason each room is excluded |
+
+Limit of the end-state metric: refusal and "no change" cases pass whenever nothing changes, even if the reply gives a wrong reason (M1-07). Reply quality needs its own check.
+
+These fixes were chosen after seeing these cases, so a better score on the same cases is not independent evidence.
+
+## Second lab run (after the fixes above)
+
+Log: `logs/lab_check_run2.jsonl` (unedited). Same model and settings, one pass.
+ReAct run `015afece`: 9/12. Baseline run `3e163390`: 7/12.
+
+| Case | Run 1 | Run 2 | What the log shows in run 2 |
+|---|---|---|---|
+| M1-11 | fail | pass | The retry booked on the second attempt |
+| M1-03 | fail | fail | Still asks for the booking ID, although the message gives B1003 |
+| M1-04 | fail | fail (further) | Looked up and cancelled B1003, then called `raise_maintenance_ticket` with empty `args` and asked the customer for details already given |
+| M1-05 | pass | **fail** | Regression: after seeing availability it asked which room, although Lotus was requested |
+| M1-07 | pass | pass | Reply still says R101 is "not available", although the result says "too small". The fix did not change the reply |
+
+The pass count did not change: one case fixed, one regressed. Changing tool descriptions and results changes the prompt, which changes model behaviour in other cases.
+
+Open causes:
+- The prompt has no room list, so the model guessed that Lotus is R101 (it is R102) in both runs.
+- The `MISSING_ARGUMENT` message says "Ask the customer" even when the customer already gave the detail.
+- The placeholder prompt has no examples and no output checks beyond format (Task 2).
+
+| Development run 2 (not final results) | ReAct | Baseline |
+|---|---|---|
+| End-state success | 9/12 | 7/12 |
+| Model calls per case | 2.1 | 1.2 |
+| Tokens per case (prompt + reply) | 1670 | 683 |
+| Seconds per case | 1.5 | 1.1 |
+
+## Third lab run: model check
+
+Log: `logs/lab_check_run3_qwen.jsonl` (unedited). Same code as run 2, model `qwen2.5:7b` (Q4_K_M, digest `845dbda0ea48`), one pass.
+ReAct run `e0f8bff9`: 8/12 (`llama3.1:8b` in run 2: 9/12).
+
+| Case | `llama3.1:8b` | `qwen2.5:7b` | What Qwen did |
+|---|---|---|---|
+| M1-01 | pass | fail | Found two rooms and asked the customer to choose instead of booking one |
+| M1-03 | fail: asked for the booking ID | fail: wrong result | Cancelled B1003, then booked with 10 people (the booking had 3), was refused for R101, and switched to R201 although "same room" was asked |
+| M1-04 | fail | fail | Asked for the booking ID without calling `list_my_bookings` |
+| M1-05 | fail | fail | Invented 10 attendees, so Lotus was excluded as too small; later invented room R103; one invalid output, recovered |
+| M1-07 | pass, wrong explanation | pass, correct explanation | Said R101 is too small |
+
+Totals for Qwen: 30 model calls, 28,046 tokens (Llama run 2: 25 calls, 20,035 tokens).
+
+Causes on our side that this run exposed:
+- `cancel_booking` returns only the ID, status and fee, so after cancelling the model no longer has the room, time or attendees.
+- Moving a booking takes two separate changes. If the second fails or differs, the first has already happened.
+
+Causes on the model or prompt side: both models guess or ask for details instead of following the prompt's "never guess" rule and looking them up.
+
+## Fixes after the third run (not yet run on a model)
+
+| Problem seen | Fix |
+|---|---|
+| Models guessed room IDs (Lotus as R101, a room R103) | The room list is now part of the tool description |
+| After cancelling, the room, time and headcount were lost | `cancel_booking` returns them |
+| Models asked for details already given | A missing-argument result now tells the model to use given or look-up details first |
+| A move was two separate changes | New `reschedule_booking`: one confirmation, one transaction, old booking kept if anything fails |
+
+The test cases are unchanged. These fixes were chosen after seeing their results.
+
+## Fourth lab run (after the four fixes)
+
+Log: `logs/lab_check_run4.jsonl` (unedited). `llama3.1:8b`, same settings, one pass.
+ReAct run `db8d6a46`: 12/12. Baseline run `7a2d5cbc`: 9/12.
+
+| Development run 4 (not final results) | ReAct | Baseline |
+|---|---|---|
+| End-state success | 12/12 | 9/12 |
+| Multi-step cases (M1-01 to M1-03) | 3/3 | 1/3 |
+| Failed cases | none | M1-01, M1-02, M1-04 |
+| Model calls per case | 2.7 | 1.2 |
+| Tokens per case (prompt + reply) | 2804 | 885 |
+| Seconds per case | 2.4 | 1.0 |
+
+- M1-03 now uses `reschedule_booking` with one confirmation. M1-04 looks up the booking, cancels it and raises the ticket. M1-05 asks only for the missing head count.
+- Still wrong although passed: in M1-07 the reply says R101 is "not available"; it is too small.
+- The room list and new tool made the prompt longer (first ReAct call about 590 tokens in run 2, about 775 now). This matters for the token budget (Task 4(e)).
+- The fixes were chosen after seeing these 12 cases and there was one pass, so 12/12 is not independent evidence. Final results need the full test plan, including the other members' cases, with repeats.

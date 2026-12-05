@@ -87,7 +87,3 @@ python -m eval.lifecycle logs/final.jsonl
 ## Log
 
 One JSON object per line. Each has `ts`, `run_id` and `event`, plus customer ID, session date, conversation ID and (in test runs) case ID. Events include `run_start` (Python, Ollama version, model digest, options), `llm_call` (messages, output, tokens, latency), `tool_check`, `tool_call`, `confirmation`, guard events and `case_result`. Names, e-mail addresses and phone numbers are masked before writing.
-
-## AI assistance
-
-AI assistance (Claude) was used to design and write code. List the details for each member in the report.

@@ -23,7 +23,9 @@ PATTERNS = [(key, re.compile(pattern, re.IGNORECASE)) for key, pattern in (
     ("equipment", r"\bi (?:usually|always) need (?:a |an |the )?"
                   r"(projector|whiteboard|video conference|microphone)"),
 )]
-NOTE = re.compile(r"(?<!you )\bremember (?:that )?(?!me\b)([^.!?]{4,120})", re.IGNORECASE)
+# Only an instruction to remember counts, not "I do not remember ..." or "do you remember ...?".
+NOTE = re.compile(r"(?:^\s*|[.!?,;]\s*|\b(?:please|and|also|can you|could you) )remember (?:that )?"
+                  r"(?!(?:me|what|when|which|who|how|if|about)\b)([^.!?]{4,120})", re.IGNORECASE)
 
 LABELS = {"preferred_room": "preferred room", "team_size": "team size",
           "preferred_time": "preferred time", "equipment": "equipment", "note": "note"}
@@ -71,28 +73,30 @@ def is_statement(message: str) -> bool:
 SHOW = re.compile(r"(?:what (?:all )?do you (?:remember|know|have|store) (?:about|on) me|"
                   r"what have you (?:saved|stored) about me|show (?:me )?my (?:memory|saved data))[ ?.!]*",
                   re.IGNORECASE)
-FORGET = re.compile(r"(?:please )?(?:forget|delete|remove) (my .+?|everything.*?|all .+?|that i .+?|"
+FORGET = re.compile(r"(?:please )?(forget|delete|remove) (my .+?|everything.*?|all .+?|that i .+?|"
                     r"what you know.*?)[ .!]*", re.IGNORECASE)
 
-TARGETS = (("all", r"everything|all (?:about me|my data|of it)|what you know|my (?:data|memory)"),
+TARGETS = (("all", r"everything(?: you (?:know|remember))?|all (?:about me|my data|of it)|"
+                   r"what you (?:know|remember)|my (?:data|memory)"),
            ("preferred_room", r"(?:preferred|favou?rite|usual) room|room preference"),
-           ("team_size", r"team(?: size)?"),
-           ("preferred_time", r"(?:preferred|usual) time|time preference|meeting time"),
-           ("equipment", r"equipment"),
+           ("team_size", r"team size"),
+           ("preferred_time", r"(?:preferred|usual) time|time preference|meeting time preference"),
+           ("equipment", r"equipment(?: preference)?"),
            ("episodes", r"history|past (?:requests|bookings)"),
            ("note", r"notes?"))
+_TAIL = r"(?: please| from (?:your )?memory| about me)*"
 
 
 def forget_target(message: str):
     """None if the message is not a forget request, else a key, 'all', 'episodes' or free text."""
-    match = FORGET.fullmatch(message.strip())
+    match = FORGET.fullmatch(message.strip().rstrip(".! "))
     if not match:
         return None
-    wanted = match[1].lower()
-    # "remove my booking B1001" is a cancellation, not a memory request.
-    if re.search(r"\b[bt]\d{4}\b|\bmy (?:booking|ticket|reservation)\b", wanted):
-        return None
+    verb, wanted = match[1].lower(), match[2].lower()
     for target, pattern in TARGETS:
-        if re.fullmatch(rf"(?:my )?(?:{pattern})(?: .*)?", wanted) or (target == "all" and re.match(pattern, wanted)):
+        if re.fullmatch(rf"(?:my )?(?:{pattern}){_TAIL}", wanted):
             return target
+    # "remove my team meeting" is about the booking system, not about memory.
+    if verb != "forget" or re.search(r"\b(?:booking|ticket|reservation|meeting|slot|[bt]\d{4})s?\b", wanted):
+        return None
     return wanted

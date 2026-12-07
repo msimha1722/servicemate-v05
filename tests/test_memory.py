@@ -80,7 +80,16 @@ class ConsentTests(ServiceMateTest):
         manager.handle("yes")
         self.assertEqual(self.stored(), [("preferred_room", "R102 (Lotus)")])
 
+    def test_questions_about_remembering_are_not_saved(self):
+        for text in ("Is it still open? I do not remember the ticket number.",
+                     "Can you remember what I booked?", "Do you remember the room?"):
+            with self.subTest(text=text):
+                self.assertEqual(extract.preferences(text), [])
+        self.assertTrue(extract.preferences("Please remember that I need a ramp"))
+
     def test_cancel_wording_is_not_a_forget_request(self):
+        self.assertIsNone(extract.forget_target("remove my team meeting on Friday"))
+        self.assertIsNone(extract.forget_target("forget my meeting tomorrow"))
         self.assertIsNone(extract.forget_target("remove my booking B1001"))
         self.assertIsNone(extract.forget_target("forget it"))
         self.assertEqual(extract.forget_target("Forget my team size"), "team_size")

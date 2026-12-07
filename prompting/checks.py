@@ -7,15 +7,16 @@ import json
 import re
 
 WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
-         "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "twenty": 20, "thirty": 30,
-         "me": 1, "myself": 1, "alone": 1}
+         "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "twenty": 20, "thirty": 30}
+JUST_ONE = re.compile(r"\b(?:just|only) (?:me|myself)\b|\balone\b", re.IGNORECASE)
 
 
 def numbers_in(text: str) -> set:
     """Numbers a person wrote, ignoring those that are part of dates, times and IDs."""
     cleaned = re.sub(r"\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}|\b[BCRT]\d+\b", " ", text, flags=re.IGNORECASE)
     found = {int(n) for n in re.findall(r"\d+", cleaned)}
-    return found | {WORDS[w] for w in re.findall(r"[a-z]+", cleaned.lower()) if w in WORDS}
+    found |= {WORDS[w] for w in re.findall(r"[a-z]+", cleaned.lower()) if w in WORDS}
+    return found | {1} if JUST_ONE.search(cleaned) else found
 
 
 def _attendees_in(value) -> set:

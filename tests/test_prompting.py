@@ -45,6 +45,10 @@ class ValueCheckTests(ServiceMateTest):
         self.assertTrue(self.problems("book_room", {"attendees": 10}, "Lotus on 2026-12-10 at 10:00"))
         self.assertTrue(self.problems("cancel_booking", {"booking_id": "B1003"}, "cancel it"))
 
+    def test_book_me_a_room_does_not_mean_one_person(self):
+        self.assertTrue(self.problems("book_room", {"attendees": 1}, "book me a room"))
+        self.assertFalse(self.problems("book_room", {"attendees": 1}, "a room, only me"))
+
     def test_values_from_customer_or_tool_are_accepted(self):
         self.assertFalse(self.problems("book_room", {"attendees": 5}, "a room for five"))
         seen = [{"observation": {"ok": True, "bookings": [{"booking_id": "B1003", "attendees": 3}]}}]

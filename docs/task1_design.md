@@ -28,11 +28,12 @@ flowchart TD
     T --> DB[(SQLite database<br/>db/database.py)]
     CM --> S[(Conversation state<br/>checkpoints table)]
     CM --> M[Memory<br/>memory/]
+    M --> LTM[(Long-term memory<br/>memories table)]
+    RU --> POL[(Rule versions<br/>rules/policy.json)]
+    RA --> G[Reply check<br/>agent/grounding.py]
     RA --> LOG[(Log<br/>agent/logger.py)]
     TR --> LOG
 ```
-
-Member 3 and Member 4 extend this diagram with the memory stores and rule versions.
 
 ## Design choices and rejected alternatives
 
@@ -52,6 +53,8 @@ Member 3 and Member 4 extend this diagram with the memory stores and rule versio
 | Request | Pattern | Reason |
 |---|---|---|
 | "What are the booking hours?" | Fixed answer, no agent | Static fact |
+| "What is the cancellation fee?" | Code answer from the rule version, no agent | Must be exact for the session date |
+| "Forget my team size" | Code, no agent | Deleting data must not depend on the model |
 | "Show my bookings" | Workflow | One known read, no decision needed |
 | "Cancel booking B1001" | Workflow with confirmation | Tool and argument are fully stated |
 | "I need a room tomorrow" | Agent (asks for details) | Details are missing |

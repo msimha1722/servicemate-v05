@@ -21,7 +21,7 @@ In the lab, clone this private repository (GitHub asks for your own access token
 
 ## Team
 
-See [TEAM_TASKS.md](TEAM_TASKS.md) for who owns which part and how the parts connect. Development run results are in [docs/failure_notes.md](docs/failure_notes.md).
+See [TEAM_TASKS.md](TEAM_TASKS.md) for status and open work. Design notes per task are in `docs/`; failures found so far are in [docs/failure_notes.md](docs/failure_notes.md). Parts of this project were written with AI assistance (Claude Code).
 
 ## Commands
 
@@ -29,6 +29,18 @@ Chat, showing each step of the agent:
 
 ```bash
 python main.py --user C001 --date 2026-12-05 --reset --show-steps
+```
+
+Memory after a restart: say "I prefer the Lotus room", answer yes, exit, then start on a later date (without `--reset`) and ask "What do you remember about me?":
+
+```bash
+python main.py --user C001 --date 2026-12-07 --show-steps
+```
+
+Changing rules: the same cancellation before and after 10 December:
+
+```bash
+python main.py --user C001 --date 2026-12-13 --reset --show-steps
 ```
 
 Recovery from a tool failure:
@@ -49,39 +61,41 @@ Unit tests (no model needed):
 python -m unittest discover -s tests -t .
 ```
 
-Test cases, ReAct loop and baseline:
+All measurements for the report, into one log (needs a model):
 
 ```bash
-python -m eval.runner --agent react --repeat 3 --log logs/final.jsonl
+bash scripts/run_experiments.sh logs/final.jsonl
 ```
 
-```bash
-python -m eval.runner --agent baseline --repeat 3 --log logs/final.jsonl
-```
-
-Result tables and agent lifecycle, both built from the log:
+Result tables, cost and one conversation's lifecycle, all built from the log:
 
 ```bash
 python -m eval.summarize logs/final.jsonl
 ```
 
 ```bash
+python -m eval.cost logs/final.jsonl main compact
+```
+
+```bash
 python -m eval.lifecycle logs/final.jsonl
 ```
+
+Settings are listed in `.env.example`.
 
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `main.py` | Command-line chat |
-| `agent/` | Conversation manager, router, ReAct loop, baseline, receipts, logger |
+| `agent/` | Conversation manager, router, ReAct loop, baseline, receipts, reply check, logger |
 | `llm/` | Ollama client and a scripted stand-in for tests |
 | `tools/` | Tool definitions, validation, confirmation gate, duplicate protection |
 | `db/` | SQLite schema and synthetic data |
-| `prompting/` | System prompt, message builder, output checks |
-| `memory/` | State, memory, privacy |
+| `prompting/` | Prompt files, message builder, output parser and checks |
+| `memory/` | Short-term, long-term, token budget, privacy |
 | `rules/` | Business rules by date |
-| `eval/` | Test cases, runner, log summaries |
+| `eval/` | Test cases, runner, experiments, summaries, cost |
 | `tests/` | Unit tests |
 
 ## Log

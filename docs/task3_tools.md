@@ -13,8 +13,9 @@ Results are filled in only from the final lab log.
 | `reschedule_booking` | Yes | booking_id, plus any of room_id, date, start_time, end_time, attendees |
 | `raise_maintenance_ticket` | Yes | location, category, description |
 | `get_ticket_status` | No | ticket_id |
+| `get_booking_rules` | No | none |
 
-**Checks in code:** types and formats, unknown arguments rejected, past dates, opening hours, room capacity, double booking, record ownership.
+**Checks in code:** types and formats, unknown arguments rejected, past dates, opening hours, room capacity, double booking, record ownership, maximum booking length on the session date.
 
 **Confirmation:** a change is first validated without writing, then the customer is asked. The write method refuses to run without a confirmed action ID.
 

@@ -51,10 +51,10 @@ def evaluate(action: str, record: dict, session_date: date) -> RuleDecision:
         what = "Cancellation" if action == "cancel_booking" else "Moving"
         if not rule["late_fee"]:
             return RuleDecision(True, 0, f"{what} is free ({_label(rule)}).", rule["version"])
-        window = f"{rule['late_within_days']} day or less before the meeting"
+        window = f"{rule['late_within_days']} day before the meeting"
         if days_ahead <= rule["late_within_days"]:
             return RuleDecision(True, rule["late_fee"],
-                                f"{what} costs Rs {rule['late_fee']} {window} ({_label(rule)}).",
+                                f"{what} within {window} costs Rs {rule['late_fee']} ({_label(rule)}).",
                                 rule["version"])
         return RuleDecision(True, 0, f"{what} is free until {window} ({_label(rule)}).", rule["version"])
     if action == "book_room":

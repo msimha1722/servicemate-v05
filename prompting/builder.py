@@ -1,22 +1,43 @@
-"""PLACEHOLDER for Member 2: builds the messages sent to the model."""
+"""Builds the messages sent to the model.
+
+Styles (SERVICEMATE_PROMPT), kept runnable so they can be compared:
+  v1          first zero-shot prompt
+  v2          improved zero-shot prompt with intent, missing details and a decision order
+  v2_fewshot  v2 plus worked examples
+"""
 import json
+from datetime import timedelta
 from pathlib import Path
 
-SYSTEM_PROMPT = Path(__file__).with_name("system_prompt.txt").read_text(encoding="utf-8")
+PROMPTS = Path(__file__).with_name("prompts")
+STYLES = {"v1": ("system_v1.txt",), "v2": ("system_v2.txt",),
+          "v2_fewshot": ("system_v2.txt", "examples.txt")}
+
+
+def system_prompt(context: dict) -> str:
+    style = context.get("prompt_style", "v2")
+    text = "".join((PROMPTS / name).read_text(encoding="utf-8") for name in STYLES[style])
+    today = context["session_date"]
+    tomorrow = today + timedelta(days=1)
+    # {memory} is filled last so that stored text is never treated as a placeholder.
+    values = {"session_date": f"{today} ({today:%A})", "tomorrow": f"{tomorrow} ({tomorrow:%A})",
+              "customer_id": context["customer_id"], "tools": context["tools"],
+              "memory": context["memory"] or "none"}
+    for name, value in values.items():
+        text = text.replace("{" + name + "}", value)
+    return text
+
+
+def observation_messages(observations: list) -> list:
+    messages = []
+    for step in observations:
+        if step["decision"]:
+            messages.append({"role": "assistant", "content": step["decision"]})
+        messages.append({"role": "user", "content": "Observation: " + json.dumps(step["observation"])})
+    return messages
 
 
 def build_messages(context: dict) -> list:
-    system = SYSTEM_PROMPT.format(
-        session_date=f"{context['session_date']} ({context['session_date']:%A})",
-        customer_id=context["customer_id"],
-        tools=context["tools"],
-        memory=context["memory"] or "none",
-    )
-    messages = [{"role": "system", "content": system}, *context["history"],
-                {"role": "user", "content": context["user_message"]}]
-    for step in context["observations"]:
-        if step["decision"]:
-            messages.append({"role": "assistant", "content": step["decision"]})
-        messages.append({"role": "user",
-                         "content": "Observation: " + json.dumps(step["observation"])})
-    return messages
+    return [{"role": "system", "content": system_prompt(context)}, *context["history"],
+            {"role": "user", "content": context["user_message"]},
+            *observation_messages(context["observations"])]

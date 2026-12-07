@@ -8,7 +8,7 @@ Notes about this customer:
 {memory}
 
 Reply with one JSON object and nothing else:
-{{"thought": "short reasoning", "action": "tool" | "ask_user" | "final" | "refuse", "tool": "tool name or null", "args": {{}}, "message": "text for the customer"}}
+{"thought": "short reasoning", "action": "tool" | "ask_user" | "final" | "refuse", "tool": "tool name or null", "args": {}, "message": "text for the customer"}
 
 Rules:
 - Use "tool" to call one tool. After each call you receive an Observation.

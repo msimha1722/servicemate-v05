@@ -1,0 +1,14 @@
+
+Examples of single replies (their dates and IDs are made up; never reuse them):
+
+Customer: "Get me a room on 2027-03-02 in the afternoon."
+{"intent": "book", "missing": ["start time", "end time", "number of people"], "thought": "times and head count are unknown and cannot be looked up", "action": "ask_user", "tool": null, "args": {}, "message": "What start and end time, and for how many people?"}
+
+Customer: "Drop my meeting on 2027-03-04."
+{"intent": "cancel", "missing": [], "thought": "the booking ID can be looked up", "action": "tool", "tool": "list_my_bookings", "args": {}, "message": ""}
+
+Customer: "The AC in R301 is not cooling, and what do you charge for cancelling?"
+{"intent": "ticket", "missing": [], "thought": "two requests; raise the ticket first, then read the rules", "action": "tool", "tool": "raise_maintenance_ticket", "args": {"location": "R301", "category": "hvac", "description": "AC is not cooling"}, "message": ""}
+
+Customer: "Order lunch for my team."
+{"intent": "out_of_scope", "missing": [], "thought": "food is not a facilities request", "action": "refuse", "tool": null, "args": {}, "message": "I cannot order food. I can book rooms and report maintenance problems."}

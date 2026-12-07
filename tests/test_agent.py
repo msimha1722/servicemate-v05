@@ -4,7 +4,7 @@ from agent.conversation import ConversationManager
 from llm import LLMError, ScriptedClient
 from tests.helpers import SLOT, TODAY, ServiceMateTest, final, tool_step
 
-ASK = "Please book the Lotus room on the 16th"
+ASK = "Please book the Lotus room on the 16th for 4 people"
 
 
 class ConfirmationTests(ServiceMateTest):
@@ -35,7 +35,7 @@ class LoopTests(ServiceMateTest):
         manager = self.manager([
             tool_step("check_room_availability", date="2026-12-16", start_time="09:00", end_time="10:00"),
             tool_step("book_room", **SLOT), final("Anything else?")])
-        manager.handle("Find a room and book it")
+        manager.handle("Find a room for 4 and book it")
         manager.handle("yes")
         self.assertEqual(self.count(), 5)
         self.assertEqual(len(self.llm.calls), 3)
@@ -43,7 +43,7 @@ class LoopTests(ServiceMateTest):
     def test_identical_failed_call_is_blocked(self):
         bad = tool_step("get_ticket_status", ticket_id="T9999")
         manager = self.manager([bad, bad, bad])
-        reply = manager.handle("What happened to my problem report?")
+        reply = manager.handle("What happened to my report T9999?")
         self.assertIn("could not complete", reply)
         self.assertEqual(len(self.events("tool_call")), 1)
         self.assertEqual(len(self.events("repeat_blocked")), 2)
@@ -152,7 +152,7 @@ class RestartTests(ServiceMateTest):
             tool_step("check_room_availability", date="2026-12-16", start_time="09:00", end_time="10:00"),
             Crash()])
         with self.assertRaises(Crash):
-            first.handle("Find a room and book it")
+            first.handle("Find a room for 4 and book it")
         manager = self.restart([tool_step("book_room", **SLOT), final("Done.")])
         self.assertIn("interrupted", manager.startup_notice())
         self.assertIn("Please confirm", manager.handle("resume"))

@@ -17,16 +17,24 @@ class ToolRegistry:
         # {tool_name: remaining failures}; used to test recovery from back-end errors.
         self.faults = dict(faults or {})
 
-    def describe(self, conn) -> str:
-        """Tool list and room list for the prompt."""
+    def describe(self, conn, compact: bool = False) -> str:
+        """Tool list and room list for the prompt. compact=True is the shorter form (Task 5(b))."""
         lines = []
         for tool in self.tools.values():
+            if compact:
+                names = ", ".join(
+                    name + ("" if p.required else "?") + (f"={'|'.join(p.choices)}" if p.choices else "")
+                    for name, p in tool.params.items())
+                lines.append(f"- {tool.name}({names}): {tool.description.split('. ')[0].rstrip('.')}")
+                continue
             params = "; ".join(
                 f"{name} ({'required' if p.required else 'optional'}): {p.description}"
                 + (f" [{', '.join(p.choices)}]" if p.choices else "")
                 for name, p in tool.params.items()
             )
             lines.append(f"- {tool.name}: {tool.description} Arguments: {params or 'none'}")
+        if compact:
+            lines.append("Dates are YYYY-MM-DD, times HH:MM (24-hour). '?' marks an optional argument.")
         lines.append("\nRooms (use these IDs only):")
         lines += [f"- {r['room_id']} {r['name']}: holds {r['capacity']}; {r['features']}"
                   for r in conn.execute("SELECT * FROM rooms ORDER BY room_id")]

@@ -13,6 +13,8 @@ from agent.receipts import unsupported_claims
 from llm import LLMError
 from tools import ToolError
 
+RETRY_ERRORS = ("INVALID_OUTPUT", "UNSUPPORTED_VALUE")
+
 MISSING_HINT = ("If the customer already gave these details, or a tool can look them up, call the tool "
                 "again with them. Ask the customer only for what is still unknown.")
 
@@ -58,21 +60,26 @@ class ReActAgent:
             task["steps"] += 1
             messages = prompting.build_messages({
                 "session_date": ctx.session_date, "customer_id": ctx.customer_id,
-                "tools": self.registry.describe(ctx.conn), "history": history, "memory": memory_text,
+                "tools": self.registry.describe(ctx.conn, self.config.compact_tools),
+                "history": history, "memory": memory_text, "prompt_style": self.config.prompt_style,
                 "user_message": task["user_message"], "observations": task["observations"],
             })
+            retrying = bool(task["observations"]) and (
+                task["observations"][-1]["observation"].get("error") in RETRY_ERRORS)
+            settings = {"temperature": self.config.retry_temperature} if retrying else {}
             try:
-                response = self.llm.chat(messages)
+                response = self.llm.chat(messages, **settings)
             except LLMError as error:
                 self.log.write("llm_error", step=task["steps"], error=str(error))
                 return self._stop(task, "llm_error", "I cannot reach the language model right now, "
                                   "so I could not finish. No further changes were made.")
             self.log.write("llm_call", step=task["steps"], model=self.llm.model, messages=messages,
                            output=response.text, prompt_tokens=response.prompt_tokens,
-                           completion_tokens=response.completion_tokens,
+                           completion_tokens=response.completion_tokens, retry=retrying,
+                           temperature=settings.get("temperature", self.config.temperature),
                            latency_ms=response.latency_ms)
             try:
-                decision = prompting.parse(response.text)
+                decision = prompting.parse(response.text, tuple(self.registry.tools))
             except prompting.ParseError as error:
                 task["invalid"] += 1
                 self.log.write("invalid_output", step=task["steps"], reason=str(error))
@@ -83,6 +90,28 @@ class ReActAgent:
                     "ok": False, "error": "INVALID_OUTPUT", "message": str(error)})
                 save()
                 continue
+            self.log.write("decision", step=task["steps"], intent=decision.intent, action=decision.action,
+                           tool=decision.tool, missing=decision.missing, repairs=decision.repairs)
+
+            if decision.action == "tool":
+                given = " ".join([m["content"] for m in history if m["role"] != "assistant"]
+                                 + [task["user_message"], memory_text])
+                problems = prompting.unsupported_values(decision.tool, decision.args, given,
+                                                        task["observations"])
+                if problems:
+                    task["invalid"] += 1
+                    self.log.write("output_check_failed", step=task["steps"], tool=decision.tool,
+                                   problems=problems)
+                    if task["invalid"] > self.config.max_invalid_outputs:
+                        return self._stop(task, "unsupported_value", "I need one more detail before I can "
+                                          "do that. " + " ".join(problems) + " Please tell me.")
+                    record_observation(task, response.text, {
+                        "ok": False, "error": "UNSUPPORTED_VALUE",
+                        "message": " ".join(problems) + " Look it up with a tool or ask the customer."})
+                    save()
+                    continue
+            if retrying:
+                self.log.write("recovered", step=task["steps"])
 
             if decision.action != "tool":
                 return self._reply(task, decision)
@@ -147,6 +176,6 @@ class ReActAgent:
     def _last_error(task) -> str:
         for item in reversed(task["observations"]):
             observation = item["observation"]
-            if not observation.get("ok") and observation.get("error") not in ("REPEATED_CALL", "INVALID_OUTPUT"):
+            if not observation.get("ok") and observation.get("error") not in ("REPEATED_CALL", *RETRY_ERRORS):
                 return "Reason: " + observation.get("message", observation.get("error", ""))
         return "Please tell me how you would like to continue."

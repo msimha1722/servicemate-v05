@@ -31,7 +31,7 @@ def print_step(record: dict) -> None:
         status = "ok" if record["ok"] else f"{record['error']}: {record.get('message', '')}"
         extra = record.get("result") or record.get("summary") or ""
         print(f"  [observe] {event} {record['tool']} -> {status} {extra if record['ok'] else ''}")
-    elif event in ("invalid_output", "repeat_blocked", "false_claim_blocked", "loop_stopped", "llm_error"):
+    elif event in ("invalid_output", "output_check_failed", "recovered", "repeat_blocked", "false_claim_blocked", "loop_stopped", "llm_error"):
         print(f"  [guard] {event} {record.get('reason') or record.get('error') or ''}")
 
 
@@ -61,7 +61,8 @@ def main() -> None:
     conn = init_db(config.db_path, reset=args.reset)
     log = EventLog(config.log_path, echo=print_step if args.show_steps else None)
     llm = make_llm(config)
-    log.write("run_start", agent="react", python=platform.python_version(), llm=llm.metadata())
+    log.write("run_start", agent="react", python=platform.python_version(), llm=llm.metadata(),
+              settings=config.settings())
     registry = ToolRegistry(log, faults=parse_faults(args.fail))
     try:
         manager = ConversationManager(args.user, date.fromisoformat(args.date), conn, llm, registry,

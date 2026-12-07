@@ -102,3 +102,27 @@ ReAct run `db8d6a46`: 12/12. Baseline run `7a2d5cbc`: 9/12.
 | A cancellation shown as free could be charged Rs 200 if confirmed after the rule changed | Reading the code while adding rule versions | The terms are checked again at confirmation and re-asked if different |
 | The `priority` budget dropped the whole conversation but kept old bulky tool results | Offline budget experiment | Old results are condensed first |
 | "I do not remember the ticket number" would be offered as a note, and "remove my team meeting" read as forgetting the team size | Reading the memory test cases against the patterns | Only instructions to remember count; memory targets must match exactly |
+
+## Fifth lab run: first full run (8 December)
+
+Log: `logs/lab_full_run1.jsonl` (unedited; renamed from `lab_full.jsonl`). 44 cases, prompt `v2`, Ollama 0.40.21, `llama3.1:8b` (`46e0c10c039e`) and `qwen2.5:7b` (`845dbda0ea48`), both Q4_K_M.
+
+Same 35 single-session cases, 3 repeats:
+
+| Setup | Run | Passed |
+|---|---|---|
+| ReAct, llama3.1:8b | `ec82dd83` | 58/105 |
+| Baseline, llama3.1:8b | `c3c15d89` | 76/105 |
+| ReAct, llama3.1:8b, short tool descriptions | `8102acb3` | 79/105 |
+| ReAct, qwen2.5:7b | `512510fa` | 87/105 |
+
+| What went wrong | Step | Evidence (case) |
+|---|---|---|
+| Prompt `v2` did worse than `v1`: the model wrote `ask_user` while naming a tool, or asked the customer to confirm instead of calling it | Plan | P-11, R-06, S-05; 28 invalid outputs in `ec82dd83` against 2 in `e233c8b9` |
+| After a confirmed booking the model went on and proposed a second booking nobody asked for | Plan | R-04, R-05 (two bookings made, as the test answers yes) |
+| Asked for a booking ID it could look up | Plan | M1-04, P-07 (both models) |
+| One out-of-scope part made the model refuse the whole message | Plan | P-10 (qwen) |
+| Ollama returned HTTP 500 | Model call | P-05, P-06 (qwen, every repeat) |
+| Reply check flagged "You have already booked R102" as a false availability claim | Respond | M1-08 in `temp-0.3`, `temp-0.7`, `short-summary` |
+
+The reply check fired 4 times in the whole run: 3 false alarms and 1 borderline ("R101 is not available for 20 people").

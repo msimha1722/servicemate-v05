@@ -1,0 +1,10 @@
+{
+  "cancellation": [
+    {"version": "cancel-v1", "effective_from": "2026-01-01", "late_fee": 0, "late_within_days": 1},
+    {"version": "cancel-v2", "effective_from": "2026-12-10", "late_fee": 200, "late_within_days": 1}
+  ],
+  "booking_length": [
+    {"version": "length-v1", "effective_from": "2026-01-01", "max_minutes": 240},
+    {"version": "length-v2", "effective_from": "2026-12-10", "max_minutes": 120}
+  ]
+}

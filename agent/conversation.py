@@ -107,7 +107,7 @@ class ConversationManager:
         return reply
 
     def _new_request(self, message: str) -> str:
-        chosen = route(message)
+        chosen = route(message, self.ctx.session_date)
         self.log.write("route", kind=chosen.kind, tool=chosen.tool)
         if chosen.kind == "faq":
             return chosen.answer
@@ -155,6 +155,9 @@ class ConversationManager:
         if choice == "no":
             self.state["pending"] = self.state["task"] = None
             return with_receipts(task, "Okay, I did not make that change.")
+        changed = self._terms_changed(pending)
+        if changed:
+            return changed
 
         result = self.registry.execute(pending["tool"], pending["args"], self.ctx,
                                        confirmed=True, action_id=pending["action_id"])
@@ -172,6 +175,22 @@ class ConversationManager:
         if result.ok:
             return with_receipts(task, "")
         return f"That did not work, so nothing was changed. {result.message}"
+
+    def _terms_changed(self, pending: dict) -> str:
+        """A confirmation covers only what the customer was shown. If the rules now give a different
+        fee or wording (for example after a restart on a later date), ask again."""
+        if self.registry.completed_action(self.ctx, pending["action_id"]) is not None:
+            return ""
+        try:
+            args, summary = self.registry.prepare(pending["tool"], pending["args"], self.ctx)
+        except ToolError:
+            return ""  # execute() will refuse it and report why
+        if summary == pending["summary"]:
+            return ""
+        self.log.write("terms_changed", tool=pending["tool"], before=pending["summary"], after=summary)
+        pending.update(args=args, summary=summary)
+        return ("The terms have changed since I asked, so nothing was changed yet.\n"
+                f"Please confirm: {summary}\nReply yes to proceed or no to cancel.")
 
     def _add_receipt(self, pending: dict, data: dict) -> None:
         task = self.state["task"]

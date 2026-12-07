@@ -62,6 +62,10 @@ def list_my_bookings(ctx):
 def check_book_room(ctx, room_id, date, start_time, end_time, attendees, ignore_booking=""):
     """Checks a slot. ignore_booking is a booking being moved, which must not block itself."""
     _check_slot(ctx, date, start_time, end_time)
+    decision = rules.evaluate("book_room", {"date": date, "start_time": start_time, "end_time": end_time},
+                              ctx.session_date)
+    if not decision.allowed:
+        raise ToolError("RULE_REFUSED", decision.reason, data={"rule_version": decision.version})
     room = ctx.conn.execute("SELECT * FROM rooms WHERE room_id = ?", (room_id,)).fetchone()
     if room is None:
         raise ToolError("UNKNOWN_ROOM", f"There is no room {room_id}.")
@@ -194,6 +198,10 @@ def get_ticket_status(ctx, ticket_id):
     return {key: ticket[key] for key in ("ticket_id", "location", "category", "status", "created_on")}
 
 
+def get_booking_rules(ctx):
+    return {**rules.current_rules(ctx.session_date), "summary": rules.describe(ctx.session_date)}
+
+
 def _summarize_booking(args, preview):
     return (f"Book {preview['room_name']} ({args['room_id']}) on {args['date']} from "
             f"{args['start_time']} to {args['end_time']} for {args['attendees']} people")
@@ -212,7 +220,7 @@ def _slot_text(booking):
 
 def _summarize_reschedule(args, preview):
     return (f"Move booking {args['booking_id']} from {_slot_text(preview['booking'])} to "
-            f"{_slot_text(preview['new'])}. Fee: Rs {preview['fee']}.")
+            f"{_slot_text(preview['new'])}. Fee: Rs {preview['fee']}. {preview['rule']}")
 
 
 def _summarize_ticket(args, preview):
@@ -259,4 +267,6 @@ TOOLS = [
          raise_maintenance_ticket, writes=True, check=check_raise_ticket, summarize=_summarize_ticket),
     Tool("get_ticket_status", "Show the status of one of the customer's tickets.",
          {"ticket_id": Param("ticket_id", "ticket ID such as T2001")}, get_ticket_status),
+    Tool("get_booking_rules", "Cancellation fee and maximum booking length in force today. Call this "
+         "for any question about fees or rules; never answer from memory.", {}, get_booking_rules),
 ]

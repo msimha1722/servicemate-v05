@@ -6,6 +6,9 @@ agent    - everything else goes to the ReAct loop
 """
 import re
 from dataclasses import dataclass, field
+from datetime import date
+
+import rules
 
 
 @dataclass
@@ -25,6 +28,12 @@ FAQS = [
                                 "bookings, raise maintenance tickets and check their status."),
 ]
 
+# Questions about rules are answered by code from the version valid on the session date.
+RULE_QUESTION = (r"(?:(?:what is |what's |what are )?(?:the )?(?:current )?(?:cancellation (?:fee|charges?|policy|rules?)"
+                 r"|booking rules)(?: today| now)?"
+                 r"|how much (?:does it cost|is it|do (?:i|you) charge) to cancel(?: a booking| a room)?"
+                 r"|how long can i book a room(?: for)?)")
+
 # Each pattern must match the whole message, so requests with extra asks reach the agent.
 WORKFLOWS = [
     (r"(?:please )?cancel (?:my )?booking (B\d{4})", "cancel_booking", ("booking_id",)),
@@ -33,8 +42,10 @@ WORKFLOWS = [
 ]
 
 
-def route(message: str) -> Route:
+def route(message: str, session_date: date = None) -> Route:
     text = message.strip().rstrip(".?! ")
+    if session_date and re.fullmatch(RULE_QUESTION, text, re.IGNORECASE):
+        return Route("faq", answer=rules.describe(session_date))
     for pattern, answer in FAQS:
         if re.fullmatch(pattern, text, re.IGNORECASE):
             return Route("faq", answer=answer)

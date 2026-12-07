@@ -1,16 +1,21 @@
-"""Conversation manager: routing, confirmation, saved state and restart."""
+"""Conversation manager: routing, confirmation, memory consent, saved state and restart.
+
+The conversation state lives here and in the checkpoints table, not in the model:
+history, slots (details mentioned), task, pending (change awaiting yes/no),
+to_ask (preferences noticed) and asking (preferences awaiting consent).
+"""
 import json
 import os
 import re
 import uuid
 from datetime import date
 
-import memory
 from agent.react import (Outcome, ReActAgent, new_task, record_failure, record_observation,
                          with_receipts)
 from agent.receipts import receipt
 from agent.router import format_workflow_result, route
 from db import transaction
+from memory import Memory, extract, shortterm
 from tools import ToolContext, ToolError
 
 YES = {"yes", "y", "yes please", "confirm", "confirmed", "go ahead", "yes go ahead", "ok confirm", "resume"}
@@ -36,6 +41,8 @@ class ConversationManager:
         self.log = log
         self.agent = ReActAgent(llm, registry, log, config)
         self.crash_after_write = crash_after_write
+        self.memory = Memory(conn, customer_id, session_date, config)
+        self._forgot = False
         self.state = self._load()
         self.log.bind(customer_id=customer_id, session_date=session_date.isoformat(),
                       conversation_id=self.state["conversation_id"])
@@ -45,10 +52,11 @@ class ConversationManager:
         row = self.ctx.conn.execute("SELECT state_json FROM checkpoints WHERE customer_id = ?",
                                     (self.ctx.customer_id,)).fetchone()
         saved = json.loads(row["state_json"]) if row else {}
+        fresh = {"slots": {}, "to_ask": [], "asking": []}
         if saved.get("session_date") == self.ctx.session_date.isoformat():
-            return saved
+            return {**fresh, **saved}
         # A new date starts a new conversation; unfinished work is carried over.
-        return {"conversation_id": uuid.uuid4().hex[:8],
+        return {**fresh, "conversation_id": uuid.uuid4().hex[:8],
                 "session_date": self.ctx.session_date.isoformat(), "history": [],
                 "task": saved.get("task"), "pending": saved.get("pending")}
 
@@ -87,8 +95,12 @@ class ConversationManager:
     # ---- turns ---------------------------------------------------------------------
     def handle(self, message: str) -> str:
         self.log.write("user_message", text=message)
+        self._forgot = False
+        asking, self.state["asking"] = self.state["asking"], []
         if self.state["pending"]:
             reply = self._handle_confirmation(message)
+        elif asking and answer_type(message) != "other":
+            reply = self._answer_consent(asking, answer_type(message) == "yes")
         elif self.state["task"] and answer_type(message) != "other":
             if answer_type(message) == "yes":
                 reply = self._continue(message)
@@ -96,17 +108,68 @@ class ConversationManager:
                 reply = with_receipts(self.state["task"], "Okay, I have stopped that request.")
                 self.state["task"] = None
         else:
+            if asking:
+                self.log.write("consent", decision="ignored", keys=[k for k, _ in asking])
             self.state["task"] = None
             reply = self._new_request(message)
-        self.state["history"] += [{"role": "user", "content": message},
-                                  {"role": "assistant", "content": reply}]
+        reply = self._ask_consent(reply)
+        if not self._forgot:  # a forget request may itself repeat the fact, so it is not kept
+            self.state["slots"].update(shortterm.slots(message))
+            self.state["history"] += [{"role": "user", "content": message},
+                                      {"role": "assistant", "content": reply}]
         self.save()
-        memory.update(self.ctx.customer_id, self.ctx.session_date,
-                      {"user": message, "assistant": reply})
+        self._log_state()
         self.log.write("reply", text=reply, awaiting_confirmation=bool(self.state["pending"]))
         return reply
 
+    def _log_state(self) -> None:
+        pending = self.state["pending"]
+        self.log.write("state", slots=self.state["slots"], pending=pending and pending["tool"],
+                       open_task=bool(self.state["task"]), history_messages=len(self.state["history"]),
+                       asking=[k.split(":")[0] for k, _ in self.state["asking"]])
+
+    # ---- memory ----------------------------------------------------------------------
+    def _memory_request(self, message: str):
+        """Memory questions and statements are handled by code. Returns None for anything else."""
+        if extract.SHOW.fullmatch(message.strip()):
+            self.log.write("route", kind="memory", tool="show")
+            return self.memory.describe()
+        target = extract.forget_target(message)
+        if target:
+            self.log.write("route", kind="memory", tool="forget")
+            reply = self.memory.forget(target)
+            self.state.update(history=[], slots={}, to_ask=[], asking=[])
+            self._forgot = True
+            self.log.write("forgotten", scope=target if target in ("all", "episodes", *extract.LABELS) else "note")
+            return reply
+        found = extract.preferences(message)
+        if found:
+            self.state["to_ask"] = found
+            if extract.is_statement(message):
+                self.log.write("route", kind="memory", tool="preference")
+                return "" if self.memory.question(found) else "I already have that saved."
+        return None
+
+    def _ask_consent(self, reply: str) -> str:
+        """Ask before saving. Waits until no change is awaiting confirmation."""
+        if not self.state["to_ask"] or self.state["pending"]:
+            return reply
+        items, self.state["to_ask"] = self.state["to_ask"], []
+        question = self.memory.question(items)
+        if not question:
+            return reply
+        self.state["asking"] = items
+        self.log.write("consent", decision="asked", keys=[k.split(":")[0] for k, _ in items])
+        return f"{reply}\n{question}".strip()
+
+    def _answer_consent(self, items: list, agreed: bool) -> str:
+        self.log.write("consent", decision="yes" if agreed else "no", keys=[k.split(":")[0] for k, _ in items])
+        return self.memory.save(items) if agreed else "Okay, I will not remember that."
+
     def _new_request(self, message: str) -> str:
+        remembered = self._memory_request(message)
+        if remembered is not None:
+            return remembered
         chosen = route(message, self.ctx.session_date)
         self.log.write("route", kind=chosen.kind, tool=chosen.tool)
         if chosen.kind == "faq":
@@ -132,10 +195,12 @@ class ConversationManager:
 
     def _continue(self, message: str) -> str:
         task = self.state["task"]
-        history = memory.trim_history(self.state["history"])
-        memory_text = memory.load(self.ctx.customer_id, self.ctx.session_date, task["user_message"])
+        history = self.memory.trim_history(self.state["history"])
+        memory_lines = self.memory.load(task["user_message"])
+        self.log.write("memory_loaded", lines=len(memory_lines), history_sent=len(history),
+                       history_total=len(self.state["history"]))
         self.save()
-        outcome: Outcome = self.agent.run(task, self.ctx, history, memory_text, self.save)
+        outcome: Outcome = self.agent.run(task, self.ctx, history, memory_lines, self.save)
         self.state["pending"] = outcome.pending
         if outcome.pending is None:
             self.state["task"] = None
@@ -195,5 +260,6 @@ class ConversationManager:
     def _add_receipt(self, pending: dict, data: dict) -> None:
         task = self.state["task"]
         task["failed"].clear()  # the data changed, so an earlier failed call may now work
+        self.memory.record(pending["tool"], data)
         task["receipts"].append({"tool": pending["tool"], "text": receipt(pending["tool"], data)})
         record_observation(task, pending["decision"], {"ok": True, "confirmed_by_customer": True, **data})

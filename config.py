@@ -20,6 +20,11 @@ class Config:
     prompt_style: str
     retry_temperature: float
     compact_tools: bool
+    short_term: str
+    window_size: int
+    memory_design: str
+    context_budget: int
+    budget_strategy: str
     db_path: Path
     log_path: Path
 
@@ -36,7 +41,7 @@ def load_config(**overrides) -> Config:
         "ollama_host": env("OLLAMA_URL", "http://127.0.0.1:11434"),
         "temperature": float(env("SERVICEMATE_TEMPERATURE", "0.0")),
         "seed": int(env("SERVICEMATE_SEED", "42")),
-        "num_ctx": int(env("SERVICEMATE_NUM_CTX", "8192")),
+        "num_ctx": int(env("SERVICEMATE_NUM_CTX", "4096")),
         "num_predict": int(env("SERVICEMATE_NUM_PREDICT", "512")),
         "max_steps": int(env("SERVICEMATE_MAX_STEPS", "6")),
         "max_invalid_outputs": 2,
@@ -44,6 +49,12 @@ def load_config(**overrides) -> Config:
         "prompt_style": env("SERVICEMATE_PROMPT", "v2"),
         "retry_temperature": float(env("SERVICEMATE_RETRY_TEMPERATURE", "0.3")),
         "compact_tools": env("SERVICEMATE_COMPACT_TOOLS", "0") == "1",
+        "short_term": env("SERVICEMATE_SHORT_TERM", "window"),
+        "window_size": int(env("SERVICEMATE_WINDOW", "8")),
+        "memory_design": env("SERVICEMATE_MEMORY", "keyed"),
+        # num_ctx 4096 minus 512 kept for the reply
+        "context_budget": int(env("SERVICEMATE_CONTEXT_BUDGET", "3584")),
+        "budget_strategy": env("SERVICEMATE_BUDGET_STRATEGY", "priority"),
         "db_path": Path(env("SERVICEMATE_DB", str(ROOT / "data" / "servicemate.db"))),
         "log_path": Path(env("SERVICEMATE_LOG", str(ROOT / "logs" / "dev.jsonl"))),
     }

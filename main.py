@@ -24,6 +24,12 @@ def print_step(record: dict) -> None:
     event = record["event"]
     if event == "route":
         print(f"  [route] {record['kind']}")
+    elif event == "state":
+        print(f"  [state] slots={record['slots']} pending={record['pending']} asking={record['asking']} "
+              f"history={record['history_messages']}")
+    elif event == "budget":
+        print(f"  [budget] {record['total']}/{record['budget']} tokens (fixed {record['fixed']}, history "
+              f"{record['history']}, memory {record['memory']}, results {record['observations']}) cut={record['cut']}")
     elif event == "llm_call":
         print(f"  [think/act] step {record['step']} ({record['prompt_tokens']}+"
               f"{record['completion_tokens']} tokens, {record['latency_ms']} ms)\n    {record['output'].strip()}")

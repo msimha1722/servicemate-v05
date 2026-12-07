@@ -11,6 +11,7 @@ from typing import Optional
 import prompting
 from agent.receipts import unsupported_claims
 from llm import LLMError
+from memory import budget
 from tools import ToolError
 
 RETRY_ERRORS = ("INVALID_OUTPUT", "UNSUPPORTED_VALUE")
@@ -55,15 +56,24 @@ class ReActAgent:
         self.log = log
         self.config = config
 
-    def run(self, task: dict, ctx, history: list, memory_text: str, save) -> Outcome:
+    def _messages(self, task, ctx, history, memory_lines) -> list:
+        """Build the prompt within the token budget and log what was cut."""
+        base = {"session_date": ctx.session_date, "customer_id": ctx.customer_id,
+                "tools": self.registry.describe(ctx.conn, self.config.compact_tools),
+                "prompt_style": self.config.prompt_style, "user_message": task["user_message"]}
+        fixed = sum(budget.estimate(m["content"]) for m in prompting.build_messages(
+            {**base, "history": [], "memory": "", "observations": []}))
+        history, memory_lines, observations, report = budget.fit(
+            fixed, history, memory_lines, task["observations"], self.config.context_budget,
+            self.config.budget_strategy)
+        self.log.write("budget", step=task["steps"], **report)
+        return prompting.build_messages(
+            {**base, "history": history, "memory": "\n".join(memory_lines), "observations": observations})
+
+    def run(self, task: dict, ctx, history: list, memory_lines: list, save) -> Outcome:
         while task["steps"] < self.config.max_steps:
             task["steps"] += 1
-            messages = prompting.build_messages({
-                "session_date": ctx.session_date, "customer_id": ctx.customer_id,
-                "tools": self.registry.describe(ctx.conn, self.config.compact_tools),
-                "history": history, "memory": memory_text, "prompt_style": self.config.prompt_style,
-                "user_message": task["user_message"], "observations": task["observations"],
-            })
+            messages = self._messages(task, ctx, history, memory_lines)
             retrying = bool(task["observations"]) and (
                 task["observations"][-1]["observation"].get("error") in RETRY_ERRORS)
             settings = {"temperature": self.config.retry_temperature} if retrying else {}
@@ -95,7 +105,7 @@ class ReActAgent:
 
             if decision.action == "tool":
                 given = " ".join([m["content"] for m in history if m["role"] != "assistant"]
-                                 + [task["user_message"], memory_text])
+                                 + [task["user_message"], *memory_lines])
                 problems = prompting.unsupported_values(decision.tool, decision.args, given,
                                                         task["observations"])
                 if problems:

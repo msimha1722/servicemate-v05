@@ -27,6 +27,10 @@ CREATE TABLE IF NOT EXISTS executed_actions (
 -- Saved agent state, so an interrupted task can continue after a restart.
 CREATE TABLE IF NOT EXISTS checkpoints (
     customer_id TEXT PRIMARY KEY, state_json TEXT NOT NULL);
+-- Long-term memory: preferences the customer agreed to, and past requests.
+CREATE TABLE IF NOT EXISTS memories (
+    memory_id INTEGER PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers,
+    kind TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, saved_on TEXT NOT NULL);
 """
 
 
@@ -34,6 +38,7 @@ def connect(path) -> sqlite3.Connection:
     conn = sqlite3.connect(str(path), isolation_level=None)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA secure_delete = ON")  # forgotten facts are overwritten in the file
     return conn
 
 

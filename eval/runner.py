@@ -102,7 +102,7 @@ def main() -> None:
     log = EventLog(config.log_path)
     llm = make_llm(config)
     log.write("run_start", agent=args.agent, python=platform.python_version(), llm=llm.metadata(),
-              cases=len(cases), repeat=args.repeat)
+              cases=len(cases), repeat=args.repeat, settings=config.settings())
     passed = total = 0
     with tempfile.TemporaryDirectory() as workdir:
         for attempt in range(1, args.repeat + 1):

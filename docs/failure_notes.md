@@ -93,3 +93,12 @@ ReAct run `db8d6a46`: 12/12. Baseline run `7a2d5cbc`: 9/12.
 - Still wrong although passed: in M1-07 the reply says R101 is "not available"; it is too small.
 - The room list and new tool made the prompt longer (first ReAct call about 590 tokens in run 2, about 775 now). This matters for the token budget (Task 4(e)).
 - The fixes were chosen after seeing these 12 cases and there was one pass, so 12/12 is not independent evidence. Final results need the full test plan, including the other members' cases, with repeats.
+
+## Found by tests before the next model run (7 and 8 December)
+
+| Problem | How it was found | Fix |
+|---|---|---|
+| "Remember that ..." and "Forget that ..." messages reached the log in plain text | The log privacy test passed only because an earlier test had registered the note; it failed when run alone | Both phrasings are masked, and stored notes are registered when a session starts |
+| A cancellation shown as free could be charged Rs 200 if confirmed after the rule changed | Reading the code while adding rule versions | The terms are checked again at confirmation and re-asked if different |
+| The `priority` budget dropped the whole conversation but kept old bulky tool results | Offline budget experiment | Old results are condensed first |
+| "I do not remember the ticket number" would be offered as a note, and "remove my team meeting" read as forgetting the team size | Reading the memory test cases against the patterns | Only instructions to remember count; memory targets must match exactly |

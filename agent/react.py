@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from typing import Optional
 
 import prompting
+import rules
+from agent import grounding
 from agent.receipts import unsupported_claims
 from llm import LLMError
 from memory import budget
@@ -124,7 +126,7 @@ class ReActAgent:
                 self.log.write("recovered", step=task["steps"])
 
             if decision.action != "tool":
-                return self._reply(task, decision)
+                return self._reply(task, decision, ctx)
 
             outcome = self._act(task, ctx, decision, response.text)
             if outcome is not None:
@@ -169,14 +171,29 @@ class ReActAgent:
         record_observation(task, raw, observation)
         return None
 
-    def _reply(self, task, decision) -> Outcome:
+    def _reply(self, task, decision, ctx) -> Outcome:
         message = decision.message
         completed = {r["tool"] for r in task["receipts"]}
         claims = unsupported_claims(message, completed)
         if claims:
             self.log.write("false_claim_blocked", claimed=claims, original=message)
             message = "I have not made that change. " + self._last_error(task)
+        else:
+            message = self._grounded(task, message, ctx)
         return Outcome(with_receipts(task, message), stop_reason=decision.action)
+
+    def _grounded(self, task, message: str, ctx) -> str:
+        """Always checked and logged; replaced only when the check is switched on."""
+        table = ctx.conn.execute("SELECT room_id, name, capacity FROM rooms ORDER BY room_id").fetchall()
+        rooms = {r["room_id"]: r["name"] for r in table}
+        problems = grounding.check(message, task["observations"], rooms)
+        self.log.write("grounding", ok=not problems, problems=problems, applied=self.config.grounding,
+                       original=message)
+        if not problems or not self.config.grounding:
+            return message
+        return grounding.correction(problems, task["observations"], rooms,
+                                    {r["room_id"]: r["capacity"] for r in table},
+                                    rules.describe(ctx.session_date))
 
     def _stop(self, task, reason: str, message: str) -> Outcome:
         self.log.write("loop_stopped", reason=reason, steps=task["steps"])

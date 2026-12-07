@@ -20,6 +20,7 @@ class Config:
     prompt_style: str
     retry_temperature: float
     compact_tools: bool
+    grounding: bool
     short_term: str
     window_size: int
     memory_design: str
@@ -49,6 +50,7 @@ def load_config(**overrides) -> Config:
         "prompt_style": env("SERVICEMATE_PROMPT", "v2"),
         "retry_temperature": float(env("SERVICEMATE_RETRY_TEMPERATURE", "0.3")),
         "compact_tools": env("SERVICEMATE_COMPACT_TOOLS", "0") == "1",
+        "grounding": env("SERVICEMATE_GROUNDING", "1") == "1",
         "short_term": env("SERVICEMATE_SHORT_TERM", "window"),
         "window_size": int(env("SERVICEMATE_WINDOW", "8")),
         "memory_design": env("SERVICEMATE_MEMORY", "keyed"),

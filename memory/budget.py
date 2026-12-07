@@ -2,7 +2,7 @@
 
 Never cut: the system prompt with tools, the current message and the latest observation.
 Strategies (SERVICEMATE_BUDGET_STRATEGY):
-  priority      cut in order of least value: oldest history, then lowest-ranked memory, then old results
+  priority      cut in order of least value: old tool results, then oldest history, then lowest-ranked memory
   proportional  alternative: history, memory and old results each get a fixed share
 """
 import json
@@ -64,11 +64,13 @@ def fit(fixed_tokens: int, history: list, memory_lines: list, observations: list
 
     if strategy == "priority":
         while total() > budget:
+            if condense_next():
+                continue
             if history:
                 drop_history()
             elif memory_lines:
                 drop_memory()
-            elif not condense_next():
+            else:
                 break
     elif total() > budget:
         free = max(budget - fixed_tokens, 0)

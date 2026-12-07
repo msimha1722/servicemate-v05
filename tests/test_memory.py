@@ -116,6 +116,13 @@ class DesignTests(ServiceMateTest):
         self.assertEqual(report["strategy"], "proportional")
         self.assertLessEqual(report["total"], 800)
 
+    def test_budget_condenses_old_results_before_dropping_history(self):
+        history = [{"role": "user", "content": "x" * 100}]
+        results = [{"decision": "", "observation": {"ok": True, "text": "y" * 800}}] * 2
+        kept, _, observations, report = budget.fit(500, history, [], results, 900)
+        self.assertEqual((len(kept), report["cut"]["observations_condensed"]), (1, 1))
+        self.assertIn("text", observations[-1]["observation"])  # the latest result stays whole
+
     def test_loop_logs_the_budget(self):
         self.config = replace(self.config, context_budget=100)
         self.manager([final("ok")]).handle("something")

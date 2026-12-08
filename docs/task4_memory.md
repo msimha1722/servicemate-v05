@@ -10,8 +10,8 @@ Kept in code and saved to the `checkpoints` table after every step: `history`, `
 
 | Strategy | What is sent |
 |---|---|
-| `window` (default, 8 messages) | the last messages word for word |
-| `summary` | the last 2 messages plus details taken from earlier ones by code; a later value replaces an earlier one |
+| `window` (8 messages) | the last messages word for word |
+| `summary` (default) | the last 2 messages plus details taken from earlier ones by code; a later value replaces an earlier one |
 
 Measure with `python -m eval.experiments` on its fixed first session: facts kept, facts the model can still answer, tokens.
 
@@ -20,6 +20,8 @@ Measure with `python -m eval.experiments` on its fixed first session: facts kept
 | window-4 | | | | |
 | window-8 | | | | |
 | summary | | | | |
+
+Why `summary` is the default: in the first full run (`logs/lab_full_run1.jsonl`) the model answered 4 of 5 questions with it and 1 of 5 with `window-8`, using fewer tokens. It forgets free text such as the meeting's purpose.
 
 ## 4(c) Long-term memory
 

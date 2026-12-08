@@ -1,6 +1,6 @@
 # Task 2: Prompting and structured output (draft)
 
-Results are filled in only from the final lab log.
+Numbers are from `logs/final.jsonl` (code `dfc5800`, 8 December 2026) unless another log is named.
 
 ## 2(a) System prompt
 
@@ -46,11 +46,15 @@ Metrics: end-state success (was the job done), first-action accuracy and first-i
 
 | Run label | Passed | Unseen (H) | missing_details | multiple_asks | First action | First intent | Prompt tokens |
 |---|---|---|---|---|---|---|---|
-| prompt-v1 | | | | | | n/a | |
-| prompt-v2 | | | | | | | |
-| prompt-v3 | | | | | | | |
-| main (v4) | | | | | | | |
-| prompt-fewshot | | | | | | | |
+| prompt-v1 | 51/57 | 11/13 | 7/7 | 5/8 | 12/19 | n/a | 787 |
+| prompt-v2 | 51/57 | 10/13 | 6/7 | 4/8 | 14/19 | 12/13 | 948 |
+| prompt-v3 | 53/57 | 12/13 | 7/7 | 5/8 | 15/19 | 8/13 | 1096 |
+| main (v4), first pass | 55/57 | 13/13 | 7/7 | 6/8 | 14/19 | 12/13 | 1143 |
+| prompt-fewshot | 50/57 | 9/13 | 6/7 | 3/8 | 17/19 | 13/13 | 1442 |
+
+One pass of the 57 cases each; prompt tokens are the mean per model call. `v4` is kept: it passed most cases. The few-shot prompt chose the first action and intent best, but finished the fewest cases and cost the most tokens.
+
+Read these with care: the gaps are a few cases in one pass, and every version ran with the same code checks, which cover some of an older prompt's mistakes. The unseen cases are not independent for `v4`; the independent figure is 29/39, from `v3` on `logs/lab_run2.jsonl`.
 
 ## 2(c) Checking and recovery
 
@@ -69,9 +73,11 @@ Not checked: dates and times, because "tomorrow" and "3 pm" are rewritten by the
 
 | Damage injected | Cases | Repaired locally | Recovered by retry | Cases still passed |
 |---|---|---|---|---|
-| prose around JSON | | | | |
-| truncated | | | | |
-| unknown action | | | | |
+| prose around JSON | 25 | 24 of 24 | not needed | 23/25 |
+| truncated | 25 | 0 of 24 | 24 of 24 | 23/25 |
+| unknown action | 25 | 0 of 24 | 24 of 24 | 21/25 |
+
+The first reply of each damaged case was altered (24 of 25 cases made a model call). Without damage the same cases passed 23/25.
 
 ## 2(d) Generation settings
 
@@ -82,4 +88,12 @@ Not checked: dates and times, because "tomorrow" and "3 pm" are rewritten by the
 | num_predict | 512 | reply space |
 | seed | 42, +1 per repeat | repeatability |
 
-Evidence: runs `temp-0.3` and `temp-0.7` against `main`, three repeats each, same case files.
+Same 25 cases, three repeats each:
+
+| Temperature | Passed | First action | Cases with the same result in all three repeats | Invalid outputs |
+|---|---|---|---|---|
+| 0.0 (`main`) | 69/75 | 24/27 | 25/25 | 4 |
+| 0.3 | 72/75 | 24/27 | 23/25 | 5 |
+| 0.7 | 69/75 | 22/27 | 21/25 | 6 |
+
+0.3 passed three more case runs, but 0.0 is kept for decisions because the same request then gives the same result, which matters when a decision changes data. The difference in passes is too small to settle on this sample.

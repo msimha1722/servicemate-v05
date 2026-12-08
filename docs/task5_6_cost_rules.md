@@ -38,8 +38,21 @@ Rules are data in `rules/policy.json`; the version is chosen by the **session da
 
 **Design decision the challenge forced:** a confirmation covers only the terms shown. If a pending cancellation is answered after the fee has changed (for example after a restart on a later date), ServiceMate shows the new terms and asks again (`_terms_changed` in `agent/conversation.py`, `tests/test_rules.py`).
 
-## 6. Own improvement: replies checked against tool results
+## 6. Own improvement: end a single request after its confirmed change
 
-Why: in development case M1-07 the reply said a room was "not available" when it was too small, and the end-state check passed. `agent/grounding.py` checks the reason a room is rejected, room IDs and fee amounts, and replaces a wrong reply with one written from the tool results.
+**Why:** in the first full run the model carried on after a confirmed booking and proposed a second one nobody asked for (R-04, R-05). The receipt written from the tool result already answers a single request, so another model call can only repeat it or drift.
 
-Effect: `grounding` lines in the log record every violation. Report how many replies were checked, how many failed, and read each failure to count false alarms.
+**How:** after a confirmed change, if the message clearly asked for one thing (one sentence, no "and", "also", "all" and the like), the turn ends with the receipt (`single_request` in `agent/conversation.py`). Anything else goes back to the model.
+
+**Effect:** compare run `main` (on) with `no-early-finish` (off), same cases and repeats. `finished_after_change` lines in the log count how often it applied.
+
+| Run | Passed | LLM calls | Tokens/case | Seconds/case | Extra changes |
+|---|---|---|---|---|---|
+| no-early-finish | | | | | |
+| main | | | | | |
+
+**Limit:** the test for "one thing" is a word list. A single sentence that hides two requests without any of those words would end after the first.
+
+### Also built: reply check (not claimed as the improvement)
+
+`agent/grounding.py` checks the reason a room is rejected, room IDs and fee amounts against tool results. In the first two full runs it caught no clear error and raised false alarms, which were then fixed. It stays as a safety guard; report its hits from the final log.

@@ -21,7 +21,8 @@ run --label baseline --agent baseline --repeat 3
 echo "== Prompting (Task 2)"
 SERVICEMATE_PROMPT=v1 run --label prompt-v1
 SERVICEMATE_PROMPT=v2 run --label prompt-v2
-SERVICEMATE_PROMPT=v3_fewshot run --label prompt-fewshot
+SERVICEMATE_PROMPT=v3 run --label prompt-v3
+SERVICEMATE_PROMPT=v4_fewshot run --label prompt-fewshot
 echo "== Temperature (Task 2(d))"
 for t in 0.3 0.7; do
   run --label "temp-$t" --temperature "$t" --repeat 3 --cases $CASES/tools_react.jsonl $CASES/understanding.jsonl
@@ -34,6 +35,8 @@ echo "== Second model (Task 5(a))"
 run --label model-2 --model "$SECOND_MODEL" --repeat 3
 echo "== Optimisation: full against short tool descriptions (Task 5(b))"
 SERVICEMATE_COMPACT_TOOLS=0 run --label full-tools --repeat 3
+echo "== Own improvement switched off (Task 6)"
+SERVICEMATE_FINISH_AFTER_CHANGE=0 run --label no-early-finish --repeat 3
 echo "== Memory (Task 4)"
 SERVICEMATE_SHORT_TERM=window run --label short-window
 SERVICEMATE_MEMORY=append run --label memory-append --cases $CASES/memory.jsonl

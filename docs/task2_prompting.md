@@ -4,7 +4,7 @@ Results are filled in only from the final lab log.
 
 ## 2(a) System prompt
 
-Files in `prompting/prompts/`: `system_v1.txt` (first), `system_v2.txt` (second) and `system_v3.txt` (current).
+Files in `prompting/prompts/`: `system_v1.txt` (first), `system_v2.txt`, `system_v3.txt` and `system_v4.txt` (current).
 
 | Change in v2 | Failure it targets (development runs, `failure_notes.md`) |
 |---|---|
@@ -27,11 +27,18 @@ Files in `prompting/prompts/`: `system_v1.txt` (first), `system_v2.txt` (second)
 
 These changes were chosen from the 44 original cases. The 13 cases `H-01` to `H-13` were committed before the change; report them separately as the independent check.
 
+`v3` on the second full run (`logs/lab_run2.jsonl`) passed 151/171, with 29/39 on the unseen cases, against 45/57 and 7/13 for `v2` (one pass) on the same model. `v4` then changed two things:
+
+| Change in v4 | Failure in `v3` |
+|---|---|
+| Choices written as a list of words instead of `"a" \| "b"` | Qwen copied the syntax into its reply, breaking the JSON (M1-04, H-06) |
+| A named room is used; another is chosen only if the customer allows it | Proposed another room although "only Orchid" was asked (H-13) |
+
 ## 2(b) Structured output and prompting methods
 
 `{thought, intent, action, tool, args, missing, message}`; `action` is `tool`, `ask_user`, `final` or `refuse`.
 
-Compared: zero-shot (`v1`, `v2`, `v3`) and few-shot (`v3_fewshot`, examples that share no data with the test cases).
+Compared: zero-shot (`v1` to `v4`) and few-shot (`v4_fewshot`, examples that share no data with the test cases).
 
 Metrics: end-state success (was the job done), first-action accuracy and first-intent accuracy (was the request understood), prompt tokens (cost). `v1` has no `intent` field, so its intent accuracy is not comparable. Report missing_details and multiple_asks separately.
 
@@ -39,7 +46,8 @@ Metrics: end-state success (was the job done), first-action accuracy and first-i
 |---|---|---|---|---|---|---|---|
 | prompt-v1 | | | | | | n/a | |
 | prompt-v2 | | | | | | | |
-| main (v3) | | | | | | | |
+| prompt-v3 | | | | | | | |
+| main (v4) | | | | | | | |
 | prompt-fewshot | | | | | | | |
 
 ## 2(c) Checking and recovery
@@ -48,11 +56,12 @@ Metrics: end-state success (was the job done), first-action accuracy and first-i
 |---|---|---|
 | Format | `prompting/parser.py` | JSON object, allowed action, required fields |
 | Invented values | `prompting/checks.py` | booking ID, ticket ID and head count must come from the customer, memory or a tool |
+| Named room | `prompting/checks.py` | after "only <room>", another room is not booked |
 | Business rules | `tools/`, `rules/` | dates, hours, capacity, ownership, rule version |
 
 Also: a reply that asks the customer to confirm is sent back once, and a single clearly stated request ends after its confirmed change without another model call.
 
-Recovery, cheapest first: (1) repair locally (code fence, extra text, trailing comma, tool name written as action, missing action, tool call written as a reply) with no model call; (2) send the exact problem back and retry at temperature 0.3; (3) after 2 failures stop, say so, change nothing.
+Recovery, cheapest first: (1) repair locally (code fence, extra text, trailing comma, tool name written as action, missing action, tool call written as a reply, copied list of choices) with no model call; (2) send the exact problem back and retry at temperature 0.3; (3) after 2 failures stop, say so, change nothing.
 
 Not checked: dates and times, because "tomorrow" and "3 pm" are rewritten by the model.
 

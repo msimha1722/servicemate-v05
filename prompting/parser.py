@@ -11,6 +11,10 @@ INTENTS = ("availability", "book", "move", "cancel", "list_bookings", "ticket", 
            "rules", "out_of_scope", "other")
 
 
+# '"intent": "cancel" | "ticket"' copied from a list of choices: keep the first.
+UNION = re.compile(r'("(?:intent|action)"\s*:\s*"[^"]*")(?:\s*\|\s*"[^"]*")+')
+
+
 class ParseError(Exception):
     pass
 
@@ -35,8 +39,9 @@ def _load(raw: str, repairs: list):
     start, end = raw.find("{"), raw.rfind("}")
     if start >= 0 and end > start:
         body = raw[start:end + 1]
-        for name, text in (("extracted_json", body),
-                           ("removed_trailing_comma", re.sub(r",\s*([}\]])", r"\1", body))):
+        no_comma = re.sub(r",\s*([}\]])", r"\1", body)
+        for name, text in (("extracted_json", body), ("removed_trailing_comma", no_comma),
+                           ("kept_first_choice", UNION.sub(r"\1", no_comma))):
             try:
                 data = json.loads(text)
             except json.JSONDecodeError:

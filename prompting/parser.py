@@ -16,7 +16,9 @@ UNION = re.compile(r'("(?:intent|action)"\s*:\s*"[^"]*")(?:\s*\|\s*"[^"]*")+')
 
 
 class ParseError(Exception):
-    pass
+    def __init__(self, message, empty_final=False):
+        super().__init__(message)
+        self.empty_final = empty_final  # the model said "final" but wrote nothing
 
 
 @dataclass
@@ -51,6 +53,12 @@ def _load(raw: str, repairs: list):
     raise ParseError(f"Reply was not valid JSON: {first.msg}.")
 
 
+def _reply_action(intent, text: str) -> str:
+    if text.rstrip().endswith("?") or intent == "ask_user":
+        return "ask_user"
+    return "refuse" if intent in ("out_of_scope", "refuse") else "final"
+
+
 def parse(raw: str, tool_names=(), no_argument_tools=()) -> TurnResult:
     repairs = []
     data = _load(raw, repairs)
@@ -64,13 +72,12 @@ def parse(raw: str, tool_names=(), no_argument_tools=()) -> TurnResult:
     text = message if isinstance(message, str) else ""
     callable_now = tool in tool_names and isinstance(args, dict) and (args or tool in no_argument_tools)
     if action is None and (callable_now or text.strip()):
-        if callable_now:
-            action = "tool"
-        elif data.get("intent") == "out_of_scope":
-            action = "refuse"
-        else:
-            action = "ask_user" if text.rstrip().endswith("?") else "final"
+        action = "tool" if callable_now else _reply_action(data.get("intent"), text)
         repairs.append("missing_action")
+    elif action == "tool" and tool in (None, "", "null") and not args and text.strip():
+        # A reply marked as a tool action: there is no tool to run, only text for the customer.
+        action = _reply_action(data.get("intent"), text)
+        repairs.append("reply_marked_as_tool")
     elif action in ("ask_user", "final") and callable_now and (not text.strip() or SELF_CONFIRM.search(text)):
         # A tool call written as a reply. Safe to run: a change still needs the customer's yes.
         action = "tool"
@@ -80,7 +87,7 @@ def parse(raw: str, tool_names=(), no_argument_tools=()) -> TurnResult:
     if action == "tool" and not (isinstance(tool, str) and tool and isinstance(args, dict)):
         raise ParseError("A tool action needs a 'tool' name and an 'args' object.")
     if action != "tool" and not (isinstance(message, str) and message.strip()):
-        raise ParseError(f"A '{action}' action needs a non-empty 'message'.")
+        raise ParseError(f"A '{action}' action needs a non-empty 'message'.", empty_final=action == "final")
     intent = data.get("intent")
     missing = data.get("missing")
     return TurnResult(

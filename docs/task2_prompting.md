@@ -34,6 +34,8 @@ These changes were chosen from the 44 original cases. The 13 cases `H-01` to `H-
 | Choices written as a list of words instead of `"a" \| "b"` | Qwen copied the syntax into its reply, breaking the JSON (M1-04, H-06) |
 | A named room is used; another is chosen only if the customer allows it | Proposed another room although "only Orchid" was asked (H-13) |
 
+`v4` had a side effect (`logs/lab_run3.jsonl`): its example value `"action": "tool"` was copied into plain replies, which were then rejected. The prompt was left as it is and the parser now reads such a reply as a reply.
+
 ## 2(b) Structured output and prompting methods
 
 `{thought, intent, action, tool, args, missing, message}`; `action` is `tool`, `ask_user`, `final` or `refuse`.
@@ -61,7 +63,7 @@ Metrics: end-state success (was the job done), first-action accuracy and first-i
 
 Also: a reply that asks the customer to confirm is sent back once, and a single clearly stated request ends after its confirmed change without another model call.
 
-Recovery, cheapest first: (1) repair locally (code fence, extra text, trailing comma, tool name written as action, missing action, tool call written as a reply, copied list of choices) with no model call; (2) send the exact problem back and retry at temperature 0.3; (3) after 2 failures stop, say so, change nothing.
+Recovery, cheapest first: (1) repair locally (code fence, extra text, trailing comma, tool name written as action, missing action, tool call written as a reply, reply marked as a tool call, copied list of choices) with no model call; (2) send the exact problem back and retry at temperature 0.3; (3) after 2 failures stop and change nothing more. If nothing was changed the customer is told to rephrase; after a successful change only the receipt and "Nothing else was changed." are shown.
 
 Not checked: dates and times, because "tomorrow" and "3 pm" are rewritten by the model.
 

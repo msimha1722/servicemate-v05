@@ -1,6 +1,6 @@
-# Task 4: State and memory (draft)
+# Task 4: State and memory
 
-Results are filled in only from the final lab log.
+Numbers are from `logs/final.jsonl` (code `dfc5800`, 8 December 2026) unless another log is named.
 
 ## 4(a) Conversation state
 
@@ -17,11 +17,12 @@ Measure with `python -m eval.experiments` on its fixed first session: facts kept
 
 | Variant | Tokens | Kept | Answered | Forgot |
 |---|---|---|---|---|
-| window-4 | | | | |
-| window-8 | | | | |
-| summary | | | | |
+| window-4 | 34 | 1/5 | 0/5 | booking, date, purpose, ticket |
+| window-8 | 71 | 2/5 | 0/5 | booking, date, purpose |
+| window-all (for reference) | 119 | 5/5 | 2/5 | none |
+| summary | 67 | 4/5 | 4/5 | purpose |
 
-Why `summary` is the default: in the first full run (`logs/lab_full_run1.jsonl`) the model answered 4 of 5 questions with it and 1 of 5 with `window-8`, using fewer tokens. It forgets free text such as the meeting's purpose.
+`summary` is the default: it answered most questions with fewer tokens than `window-8`. It forgets free text such as the meeting's purpose. On the 57 test cases the two made no difference (55/57 each, first pass), because those conversations are short.
 
 ## 4(c) Long-term memory
 
@@ -35,8 +36,10 @@ Alternative tested (`SERVICEMATE_MEMORY=append`): keep every statement and retri
 
 | Design | Lines sent | Facts kept | Stale values sent | Answered |
 |---|---|---|---|---|
-| keyed | | | | |
-| append | | | | |
+| keyed | 6 | 4/4 | 0 | 3/4 |
+| append | 4 | 3/4 | 1 | 2/4 |
+
+`keyed` is kept: it never sent an outdated value. It uses more tokens (91 against 47, estimated).
 
 Forgetting deletes the rows (`PRAGMA secure_delete` overwrites them) and clears the session history, because a fact can be repeated or reworded in any message.
 
@@ -52,7 +55,7 @@ Limits: a personal detail said without a recognised phrase ("I have a bad back")
 
 ## 4(e) Token budget
 
-Context 4096 tokens: 512 for the reply, 3584 for the prompt. Never cut: system prompt with tools, current message, latest tool result. Tokens are estimated at 4 characters each; compare with `prompt_tokens` in the log and report the error.
+Context 4096 tokens: 512 for the reply, 3584 for the prompt. Never cut: system prompt with tools, current message, latest tool result. Tokens are estimated at 4 characters each. Over 2817 model calls the estimate was 6.2% below the real `prompt_tokens` on average (mean absolute error 6.6%, range -26% to +3%). The largest real prompt was 2276 tokens, so the limit was never reached in the test cases.
 
 | Strategy | Rule |
 |---|---|
@@ -61,7 +64,9 @@ Context 4096 tokens: 512 for the reply, 3584 for the prompt. Never cut: system p
 
 | Variant | Total tokens | Over budget | Facts kept | Answered |
 |---|---|---|---|---|
-| priority-1400 | | | | |
-| proportional-1400 | | | | |
-| priority-1700 | | | | |
-| proportional-1700 | | | | |
+| priority-1400 | 1392 | no | 2/5 | 1/5 |
+| proportional-1400 | 1418 | **yes** | 2/5 | 1/5 |
+| priority-1700 | 1696 | no | 2/5 | 1/5 |
+| proportional-1700 | 1639 | no | 2/5 | 1/5 |
+
+These use a long synthetic conversation with deliberately small limits, to force cuts. `priority` is the default: it stayed within every limit. The two did not differ in facts kept. The "Answered" column is weak evidence: with five questions, the unlimited-enough setting (2400) scored 3/5 in `logs/lab_run3.jsonl` and 1/5 in the final run, although the experiment code and its prompts did not change.

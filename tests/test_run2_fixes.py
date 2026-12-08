@@ -1,4 +1,5 @@
 """Fixes for failures seen in the second full lab run."""
+from dataclasses import replace
 from datetime import date
 
 import prompting
@@ -42,6 +43,13 @@ class Run2FixTests(ServiceMateTest):
                 self.assertEqual(room_id_of(text), "R301")
         self.assertEqual(room_id_of("R101 Cedar"), "R101 Cedar")  # contradiction: left to be refused
         self.registry.prepare("book_room", {**SLOT, "room_id": "Lotus"}, self.context())
+
+    def test_own_improvement_can_be_switched_off(self):
+        self.config = replace(self.config, finish_after_change=False)
+        manager = self.manager([tool_step("book_room", **SLOT), final("Anything else?")])
+        manager.handle("Book the Lotus room on the 16th from 09:00 to 10:00 for 4 people")
+        self.assertIn("Anything else?", manager.handle("yes"))
+        self.assertEqual(len(self.llm.calls), 2)
 
     def test_only_one_room_is_respected(self):
         self.assertEqual(prompting.only_room("Only room R101 will do."), "R101")

@@ -48,6 +48,7 @@ class ConversationManager:
         self.log = log
         self.agent = ReActAgent(llm, registry, log, config)
         self.crash_after_write = crash_after_write
+        self.config = config
         self.memory = Memory(conn, customer_id, session_date, config)
         self._forgot = False
         self.state = self._load()
@@ -242,7 +243,7 @@ class ConversationManager:
             record_failure(task, pending["tool"], pending.get("requested", pending["args"]))
             record_observation(task, pending["decision"], result.as_observation())
         if task["kind"] == "agent":
-            if not (result.ok and single_request(task["user_message"])):
+            if not (self.config.finish_after_change and result.ok and single_request(task["user_message"])):
                 return self._continue(message)
             # No model call: it could only restate the receipt or propose something not asked for.
             self.log.write("finished_after_change", tool=pending["tool"])

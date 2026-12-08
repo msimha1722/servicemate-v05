@@ -2,6 +2,7 @@
 
     python -m eval.summarize logs/final.jsonl
 """
+import re
 import sys
 from collections import defaultdict
 
@@ -29,6 +30,9 @@ def summarize(records: list) -> dict:
                 if f"first_{name}_ok" in r:
                     row[f"{name}_ok"] += r[f"first_{name}_ok"]
                     row[f"{name}_n"] += 1
+            for problem in r["problems"]:
+                found = re.match(r"new_(?:bookings|tickets): expected (\d+), found (\d+)", problem)
+                row["extra_changes"] += bool(found) and int(found[2]) > int(found[1])
             if r["case_id"].startswith("H-"):
                 row["unseen"] += r["passed"]
                 row["unseen_n"] += 1
@@ -80,11 +84,12 @@ def main() -> None:
              _ratio(r["action_ok"], r["action_n"]),
              _ratio(r["intent_ok"], r["intent_n"])) for key, r in totals])
     _table("Speed and tokens", ["Run", "Label", "LLM calls", "Prompt tokens", "Reply tokens",
-                                "Tokens/case", "Mean ms/call", "Mean s/case", "Tool calls", "Tool errors"],
+                                "Tokens/case", "Mean ms/call", "Mean s/case", "Tool calls", "Tool errors",
+                                "Extra changes"],
            [(key[0], key[1], r["llm_calls"], r["prompt_tokens"], r["completion_tokens"],
              (r["prompt_tokens"] + r["completion_tokens"]) // max(r["cases"], 1),
              r["llm_ms"] // max(r["llm_calls"], 1), f"{r['wall_ms'] / max(r['cases'], 1) / 1000:.1f}",
-             r["tool_calls"], r["tool_errors"]) for key, r in totals])
+             r["tool_calls"], r["tool_errors"], r["extra_changes"]) for key, r in totals])
     _table("Checks and recovery", ["Run", "Label", "Injected", "Invalid", "Invented value", "Repaired locally",
                                    "Recovered by retry", "Loop stopped", "False claim", "Ungrounded replies",
                                    "Self-confirm stopped", "Finished after change", "Server retries/errors"],

@@ -21,6 +21,7 @@ class Config:
     retry_temperature: float
     compact_tools: bool
     grounding: bool
+    finish_after_change: bool
     short_term: str
     window_size: int
     memory_design: str
@@ -51,6 +52,8 @@ def load_config(**overrides) -> Config:
         "retry_temperature": float(env("SERVICEMATE_RETRY_TEMPERATURE", "0.3")),
         "compact_tools": env("SERVICEMATE_COMPACT_TOOLS", "1") == "1",
         "grounding": env("SERVICEMATE_GROUNDING", "1") == "1",
+        # own improvement (Task 6); 0 gives the "before" measurement
+        "finish_after_change": env("SERVICEMATE_FINISH_AFTER_CHANGE", "1") == "1",
         "short_term": env("SERVICEMATE_SHORT_TERM", "summary"),
         "window_size": int(env("SERVICEMATE_WINDOW", "8")),
         "memory_design": env("SERVICEMATE_MEMORY", "keyed"),

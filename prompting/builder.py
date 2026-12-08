@@ -4,6 +4,8 @@ Styles (SERVICEMATE_PROMPT), kept runnable so they can be compared:
   v1          first zero-shot prompt
   v2          improved zero-shot prompt with intent, missing details and a decision order
   v2_fewshot  v2 plus worked examples
+  v3          rewritten after the first full lab run (default)
+  v3_fewshot  v3 plus the same worked examples
 """
 import json
 from datetime import timedelta
@@ -11,11 +13,12 @@ from pathlib import Path
 
 PROMPTS = Path(__file__).with_name("prompts")
 STYLES = {"v1": ("system_v1.txt",), "v2": ("system_v2.txt",),
-          "v2_fewshot": ("system_v2.txt", "examples.txt")}
+          "v2_fewshot": ("system_v2.txt", "examples.txt"),
+          "v3": ("system_v3.txt",), "v3_fewshot": ("system_v3.txt", "examples.txt")}
 
 
 def system_prompt(context: dict) -> str:
-    style = context.get("prompt_style", "v2")
+    style = context.get("prompt_style", "v3")
     text = "".join((PROMPTS / name).read_text(encoding="utf-8") for name in STYLES[style])
     today = context["session_date"]
     tomorrow = today + timedelta(days=1)

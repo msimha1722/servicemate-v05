@@ -10,6 +10,12 @@ UNAVAILABLE = re.compile(r"already (?:booked|taken|reserved)|(?:not|isn't|is not
                          r"unavailable|occupied|(?:is|are) (?:booked|taken|reserved)", re.IGNORECASE)
 TOO_SMALL = re.compile(r"too small|capacity|(?:only )?(?:holds?|fits?|seats?|accommodates?)|cannot hold",
                        re.IGNORECASE)
+# "You have already booked R102" is about the customer's own booking, not about availability.
+OWN_BOOKING = re.compile(r"\byou(?:'ve| have)? (?:already )?(?:booked|reserved)\b|\byour (?:existing )?booking\b",
+                         re.IGNORECASE)
+# "not available for 20 people" already says that size is the reason.
+SIZE_QUALIFIED = re.compile(r"(?:not available|unavailable|not suitable) for \d+ (?:people|persons|attendees)",
+                            re.IGNORECASE)
 AMOUNT = re.compile(r"(?:Rs\.?|INR|₹)\s*(\d+)|(\d+)\s*rupees", re.IGNORECASE)
 
 
@@ -49,6 +55,8 @@ def check(message: str, observations: list, rooms: dict) -> list:
         for clause in re.split(r"[;,]|\bbut\b|\bwhile\b|\band\b", sentence):
             for room_id, name in rooms.items():
                 if not re.search(rf"\b(?:{room_id}|{name})\b", clause, re.IGNORECASE):
+                    continue
+                if OWN_BOOKING.search(clause) or SIZE_QUALIFIED.search(clause):
                     continue
                 if UNAVAILABLE.search(clause) and not TOO_SMALL.search(sentence):
                     fact = facts.get(room_id)

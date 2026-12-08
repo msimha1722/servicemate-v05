@@ -22,6 +22,13 @@ YES = {"yes", "y", "yes please", "confirm", "confirmed", "go ahead", "yes go ahe
 NO = {"no", "n", "no thanks", "don't", "do not", "stop", "abort", "drop it"}
 
 
+def single_request(message: str) -> bool:
+    """True only when the message clearly asks for one thing, so one change completes it."""
+    text = message.strip().rstrip(".!? ")
+    return not re.search(r"[.!?;,]\s|\b(?:and|also|then|plus|as well|after that|all|both|each|every)\b",
+                         text, re.IGNORECASE)
+
+
 def answer_type(message: str) -> str:
     text = re.sub(r"[^a-z' ]", "", message.lower()).strip()
     if text in YES:
@@ -235,7 +242,10 @@ class ConversationManager:
             record_failure(task, pending["tool"], pending.get("requested", pending["args"]))
             record_observation(task, pending["decision"], result.as_observation())
         if task["kind"] == "agent":
-            return self._continue(message)
+            if not (result.ok and single_request(task["user_message"])):
+                return self._continue(message)
+            # No model call: it could only restate the receipt or propose something not asked for.
+            self.log.write("finished_after_change", tool=pending["tool"])
         self.state["task"] = None
         if result.ok:
             return with_receipts(task, "")
@@ -262,4 +272,6 @@ class ConversationManager:
         task["failed"].clear()  # the data changed, so an earlier failed call may now work
         self.memory.record(pending["tool"], data)
         task["receipts"].append({"tool": pending["tool"], "text": receipt(pending["tool"], data)})
-        record_observation(task, pending["decision"], {"ok": True, "confirmed_by_customer": True, **data})
+        record_observation(task, pending["decision"], {
+            "ok": True, "confirmed_by_customer": True, **data,
+            "next": "This change is complete. Do only what the customer still asked for, else use final."})

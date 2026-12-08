@@ -16,7 +16,10 @@ from llm import LLMError
 from memory import budget
 from tools import ToolError
 
-RETRY_ERRORS = ("INVALID_OUTPUT", "UNSUPPORTED_VALUE")
+REJECTED_OUTPUT = ("INVALID_OUTPUT", "UNSUPPORTED_VALUE")
+RETRY_ERRORS = (*REJECTED_OUTPUT, "SELF_CONFIRMATION")
+NO_SELF_CONFIRM = ("Do not ask the customer to confirm. If you have the details, use action tool: the "
+                   "application asks for confirmation. If a detail is really missing, ask only for that.")
 
 MISSING_HINT = ("If the customer already gave these details, or a tool can look them up, call the tool "
                 "again with them. Ask the customer only for what is still unknown.")
@@ -76,8 +79,8 @@ class ReActAgent:
         while task["steps"] < self.config.max_steps:
             task["steps"] += 1
             messages = self._messages(task, ctx, history, memory_lines)
-            retrying = bool(task["observations"]) and (
-                task["observations"][-1]["observation"].get("error") in RETRY_ERRORS)
+            last_error = task["observations"][-1]["observation"].get("error") if task["observations"] else None
+            retrying = last_error in RETRY_ERRORS
             settings = {"temperature": self.config.retry_temperature} if retrying else {}
             try:
                 response = self.llm.chat(messages, **settings)
@@ -89,9 +92,12 @@ class ReActAgent:
                            output=response.text, prompt_tokens=response.prompt_tokens,
                            completion_tokens=response.completion_tokens, retry=retrying,
                            temperature=settings.get("temperature", self.config.temperature),
-                           latency_ms=response.latency_ms)
+                           latency_ms=response.latency_ms, note=response.note)
             try:
-                decision = prompting.parse(response.text, tuple(self.registry.tools))
+                tools = self.registry.tools
+                decision = prompting.parse(
+                    response.text, tuple(tools),
+                    tuple(n for n, t in tools.items() if not any(p.required for p in t.params.values())))
             except prompting.ParseError as error:
                 task["invalid"] += 1
                 self.log.write("invalid_output", step=task["steps"], reason=str(error))
@@ -108,8 +114,9 @@ class ReActAgent:
             if decision.action == "tool":
                 given = " ".join([m["content"] for m in history if m["role"] != "assistant"]
                                  + [task["user_message"], *memory_lines])
+                shown = " ".join(m["content"] for m in history if m["role"] == "assistant")
                 problems = prompting.unsupported_values(decision.tool, decision.args, given,
-                                                        task["observations"])
+                                                        task["observations"], shown)
                 if problems:
                     task["invalid"] += 1
                     self.log.write("output_check_failed", step=task["steps"], tool=decision.tool,
@@ -122,7 +129,15 @@ class ReActAgent:
                         "message": " ".join(problems) + " Look it up with a tool or ask the customer."})
                     save()
                     continue
-            if retrying:
+            if (decision.action != "tool" and not task["receipts"] and not task.get("reasked")
+                    and prompting.SELF_CONFIRM.search(decision.message)):
+                task["reasked"] = True  # once per task; a second such reply is shown to the customer
+                self.log.write("self_confirmation", step=task["steps"], message=decision.message)
+                record_observation(task, response.text, {
+                    "ok": False, "error": "SELF_CONFIRMATION", "message": NO_SELF_CONFIRM})
+                save()
+                continue
+            if last_error in REJECTED_OUTPUT:
                 self.log.write("recovered", step=task["steps"])
 
             if decision.action != "tool":

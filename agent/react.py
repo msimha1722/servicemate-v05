@@ -103,11 +103,16 @@ class ReActAgent:
                     response.text, tuple(tools),
                     tuple(n for n, t in tools.items() if not any(p.required for p in t.params.values())))
             except prompting.ParseError as error:
+                if error.empty_final and task["receipts"] and not self._failed_last(task):
+                    # "final" with no text after a successful change: the receipt is the reply.
+                    self.log.write("empty_final_accepted", step=task["steps"])
+                    return Outcome(with_receipts(task, ""), stop_reason="final")
                 task["invalid"] += 1
                 self.log.write("invalid_output", step=task["steps"], reason=str(error))
                 if task["invalid"] > self.config.max_invalid_outputs:
-                    return self._stop(task, "invalid_output", "I could not understand how to continue. "
-                                      "No further changes were made. Please rephrase your request.")
+                    return self._stop(task, "invalid_output", "Nothing else was changed." if task["receipts"]
+                                      else "I could not understand how to continue. No further changes "
+                                           "were made. Please rephrase your request.")
                 record_observation(task, response.text, {
                     "ok": False, "error": "INVALID_OUTPUT", "message": str(error)})
                 save()
@@ -246,6 +251,14 @@ class ReActAgent:
     def _stop(self, task, reason: str, message: str) -> Outcome:
         self.log.write("loop_stopped", reason=reason, steps=task["steps"])
         return Outcome(with_receipts(task, message.strip()), stop_reason=reason)
+
+    @staticmethod
+    def _failed_last(task) -> bool:
+        """Whether the latest real step failed (rejected model outputs are not steps)."""
+        for item in reversed(task["observations"]):
+            if item["observation"].get("error") not in RETRY_ERRORS:
+                return not item["observation"].get("ok")
+        return False
 
     @staticmethod
     def _last_error(task) -> str:

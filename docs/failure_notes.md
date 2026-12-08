@@ -148,3 +148,32 @@ Log: `logs/lab_run2.jsonl` (unedited). Code `2e772ab`, 57 cases, prompt `v3`, `q
 | Asked for "only Orchid", proposed another room | Plan | H-13 |
 | The reply check replaced a true statement about the customer's own booking; every hit in the run was a false alarm | Respond | M1-08, M1-02 |
 | A reply claimed a cancellation that had not happened; it was blocked | Respond | H-06 (the guard worked) |
+
+## Seventh lab run: third full run (8 December)
+
+Log: `logs/lab_run3.jsonl` (unedited; named `final.jsonl` in the lab). Code `5197911`, 57 cases, prompt `v4`.
+
+| Measure | Run | Result |
+|---|---|---|
+| ReAct, all cases, 3 repeats | `a93f2673` | 165/171 |
+| ReAct, unseen cases (not independent, see above) | `a93f2673` | 39/39 |
+| `llama3.1:8b`, same prompt | `10b53b32` | 143/171 |
+| Early finish switched off | `8129ca1e` | 165/171 |
+
+| What went wrong | Step | Evidence |
+|---|---|---|
+| `v4` showed `"action": "tool"` as its example value, and Qwen copied it when it only wanted to reply (message, but no tool name). The reply was rejected and retried | Model call, Plan | 94 invalid outputs and 32 stopped loops in `a93f2673`, against 8 and 0 in run 2 |
+| After a successful change the customer then saw "I could not understand how to continue... Please rephrase" | Respond | 27 of 171 cases, 22 of them after a "Done" line; H-03, H-10 |
+| A leaking tap filed as `cleaning`, not `plumbing` | Plan | P-05, all three repeats |
+| Refused "pizza and AC" as a whole, although the reply said it could report the AC | Plan | P-10, all three repeats |
+
+All 27 cases with the error text passed, because the test checks the database and not the wording of the reply. This is a limit of the evaluation.
+
+Fixes made after this run (code only; the prompt is unchanged):
+
+1. A `tool` action with no tool name, no arguments and a message is read as that reply (`prompting/parser.py`).
+2. After a successful change, an empty `final` ends with the "Done" line, and a stopped loop says "Nothing else was changed." instead of the error text (`agent/react.py`).
+
+Replaying the 507 rejected replies of this run (injected damage excluded) through the new parser: 410 are read as replies, 61 are empty finals after a change and 36 are still rejected. This is a check of the parser only, not a new result.
+
+P-05 and P-10 are left unfixed and reported as limitations.

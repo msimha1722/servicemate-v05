@@ -7,7 +7,9 @@ from dataclasses import dataclass
 
 
 class LLMError(Exception):
-    pass
+    def __init__(self, message: str, status: int = None):
+        super().__init__(message)
+        self.status = status
 
 
 @dataclass
@@ -16,6 +18,7 @@ class LLMResponse:
     prompt_tokens: int
     completion_tokens: int
     latency_ms: int
+    note: str = ""  # anything unusual about the call, written to the log
 
 
 class OllamaClient:
@@ -33,23 +36,30 @@ class OllamaClient:
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 return json.load(response)
+        except urllib.error.HTTPError as error:
+            detail = error.read().decode("utf-8", errors="replace")[:300]
+            error.close()
+            raise LLMError(f"Ollama request {path} failed: HTTP {error.code}: {detail}", error.code) from error
         except (urllib.error.URLError, TimeoutError, OSError, ValueError) as error:
             raise LLMError(f"Ollama request {path} failed: {error}") from error
 
     def chat(self, messages: list, **overrides) -> LLMResponse:
         options = {**self.options, **overrides}
         started = time.perf_counter()
-        body = self._request(
-            "/api/chat",
-            {
-                "model": self.model,
-                "messages": messages,
-                "stream": False,
-                "format": "json",
-                "options": options,
-            },
-        )
+        payload = {"model": self.model, "messages": messages, "stream": False, "format": "json",
+                   "options": options}
+        note = ""
+        try:
+            body = self._request("/api/chat", payload)
+        except LLMError as error:
+            if error.status != 500:
+                raise
+            # Ollama can fail inside its JSON mode; the parser can still read a plain reply.
+            note = f"retried without JSON mode after: {error}"
+            payload.pop("format")
+            body = self._request("/api/chat", payload)
         return LLMResponse(
+            note=note,
             text=body.get("message", {}).get("content", ""),
             prompt_tokens=body.get("prompt_eval_count", 0),
             completion_tokens=body.get("eval_count", 0),

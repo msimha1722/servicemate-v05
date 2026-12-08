@@ -32,6 +32,7 @@ def summarize(records: list) -> dict:
             categories[(key, r["category"])][0] += r["passed"]
             categories[(key, r["category"])][1] += 1
         elif event == "llm_call":
+            row["llm_retries"] += bool(r.get("note"))
             row["llm_calls"] += 1
             row["prompt_tokens"] += r["prompt_tokens"]
             row["completion_tokens"] += r["completion_tokens"]
@@ -42,6 +43,10 @@ def summarize(records: list) -> dict:
         elif event in GUARDS:
             row["guard_events"] += 1
             row[event] += 1
+        elif event in ("self_confirmation", "finished_after_change"):
+            row[event] += 1
+        elif event == "llm_error":
+            row["llm_errors"] += 1
         elif event == "recovered":
             row["recovered"] += 1
         elif event == "decision" and r["repairs"]:
@@ -77,10 +82,12 @@ def main() -> None:
              r["llm_ms"] // max(r["llm_calls"], 1), f"{r['wall_ms'] / max(r['cases'], 1) / 1000:.1f}",
              r["tool_calls"], r["tool_errors"]) for key, r in totals])
     _table("Checks and recovery", ["Run", "Label", "Injected", "Invalid", "Invented value", "Repaired locally",
-                                   "Recovered by retry", "Loop stopped", "False claim", "Ungrounded replies"],
+                                   "Recovered by retry", "Loop stopped", "False claim", "Ungrounded replies",
+                                   "Self-confirm stopped", "Finished after change", "Server retries/errors"],
            [(key[0], key[1], r["injected"], r["invalid_output"], r["output_check_failed"], r["repaired"],
              r["recovered"], r["loop_stopped"], r["false_claim_blocked"],
-             _ratio(r["ungrounded"], r["replies_checked"])) for key, r in totals])
+             _ratio(r["ungrounded"], r["replies_checked"]), r["self_confirmation"],
+             r["finished_after_change"], f"{r['llm_retries']}/{r['llm_errors']}") for key, r in totals])
     _table("By category", ["Run", "Label", "Category", "Passed"],
            [(key[0], key[1], category, f"{passed}/{total}")
             for (key, category), (passed, total) in data["categories"].items()])

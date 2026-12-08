@@ -4,6 +4,7 @@ A task is a plain dictionary so it can be saved after every step and resumed
 after a restart.
 """
 import json
+import re
 import uuid
 from dataclasses import dataclass
 from typing import Optional
@@ -15,9 +16,12 @@ from agent.receipts import unsupported_claims
 from llm import LLMError
 from memory import budget
 from tools import ToolError
+from tools.base import room_id_of
 
 REJECTED_OUTPUT = ("INVALID_OUTPUT", "UNSUPPORTED_VALUE")
 RETRY_ERRORS = (*REJECTED_OUTPUT, "SELF_CONFIRMATION")
+ASKS_FOR_BOOKING_ID = re.compile(r"\b(?:booking|reservation)\s*(?:ID|number|reference)\b|"
+                                 r"\bID of (?:the |your )?(?:booking|reservation)\b", re.IGNORECASE)
 NO_SELF_CONFIRM = ("Do not ask the customer to confirm. If you have the details, use action tool: the "
                    "application asks for confirmation. If a detail is really missing, ask only for that.")
 
@@ -129,6 +133,32 @@ class ReActAgent:
                         "message": " ".join(problems) + " Look it up with a tool or ask the customer."})
                     save()
                     continue
+            wanted = prompting.only_room(task["user_message"])
+            if (wanted and decision.tool in ("book_room", "reschedule_booking") and decision.args.get("room_id")
+                    and room_id_of(decision.args["room_id"]) != room_id_of(wanted)):
+                task["blocked"] += 1
+                self.log.write("room_not_asked", step=task["steps"], wanted=wanted, args=decision.args)
+                if task["blocked"] >= self.config.max_blocked_repeats:
+                    return self._stop(task, "room_not_asked", f"You asked only for {wanted}, so I have not "
+                                      "booked another room. Please tell me how you would like to continue.")
+                record_observation(task, response.text, {
+                    "ok": False, "error": "ROOM_NOT_ASKED",
+                    "message": f"The customer accepts only {wanted}. Do not choose another room: explain "
+                               f"why {wanted} cannot be used."})
+                save()
+                continue
+            # 3. A booking ID can be looked up, so the code does it instead of asking the customer.
+            if (decision.action == "ask_user" and ASKS_FOR_BOOKING_ID.search(decision.message)
+                    and not any("bookings" in s["observation"] for s in task["observations"])):
+                result = self.registry.execute("list_my_bookings", {}, ctx)
+                if result.ok:
+                    self.log.write("looked_up_for_model", step=task["steps"])
+                    record_observation(
+                        task, json.dumps({"action": "tool", "tool": "list_my_bookings", "args": {}}),
+                        {**result.as_observation(),
+                         "next": "Find the booking in this list and act on it. Do not ask for an ID."})
+                    save()
+                    continue
             if (decision.action != "tool" and not task["receipts"] and not task.get("reasked")
                     and prompting.SELF_CONFIRM.search(decision.message)):
                 task["reasked"] = True  # once per task; a second such reply is shown to the customer
@@ -201,7 +231,10 @@ class ReActAgent:
         """Always checked and logged; replaced only when the check is switched on."""
         table = ctx.conn.execute("SELECT room_id, name, capacity FROM rooms ORDER BY room_id").fetchall()
         rooms = {r["room_id"]: r["name"] for r in table}
-        problems = grounding.check(message, task["observations"], rooms)
+        own = {r["room_id"] for r in ctx.conn.execute(
+            "SELECT room_id FROM bookings WHERE customer_id = ? AND status = 'confirmed' AND date >= ?",
+            (ctx.customer_id, ctx.session_date.isoformat()))}
+        problems = grounding.check(message, task["observations"], rooms, own)
         self.log.write("grounding", ok=not problems, problems=problems, applied=self.config.grounding,
                        original=message)
         if not problems or not self.config.grounding:
@@ -218,6 +251,7 @@ class ReActAgent:
     def _last_error(task) -> str:
         for item in reversed(task["observations"]):
             observation = item["observation"]
-            if not observation.get("ok") and observation.get("error") not in ("REPEATED_CALL", *RETRY_ERRORS):
+            if not observation.get("ok") and observation.get("error") not in (
+                    "REPEATED_CALL", "ROOM_NOT_ASKED", *RETRY_ERRORS):
                 return "Reason: " + observation.get("message", observation.get("error", ""))
         return "Please tell me how you would like to continue."

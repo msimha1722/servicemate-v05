@@ -45,8 +45,9 @@ def _fees(value) -> set:
     return set()
 
 
-def check(message: str, observations: list, rooms: dict) -> list:
-    """rooms is {room_id: name}. Returns a list of (kind, subject) problems."""
+def check(message: str, observations: list, rooms: dict, own_rooms=()) -> list:
+    """rooms is {room_id: name}; own_rooms are rooms this customer has booked, which they can truly
+    be told are booked even though no tool ran for this request. Returns (kind, subject) problems."""
     facts, problems = room_facts(observations), []
     for room_id in sorted(set(re.findall(r"\bR\d{3}\b", message))):
         if room_id not in rooms:
@@ -56,7 +57,8 @@ def check(message: str, observations: list, rooms: dict) -> list:
             for room_id, name in rooms.items():
                 if not re.search(rf"\b(?:{room_id}|{name})\b", clause, re.IGNORECASE):
                     continue
-                if OWN_BOOKING.search(clause) or SIZE_QUALIFIED.search(clause):
+                if (OWN_BOOKING.search(clause) or SIZE_QUALIFIED.search(clause)
+                        or (room_id in own_rooms and re.search(r"booked|reserved", clause, re.IGNORECASE))):
                     continue
                 if UNAVAILABLE.search(clause) and not TOO_SMALL.search(sentence):
                     fact = facts.get(room_id)

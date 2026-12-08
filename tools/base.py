@@ -5,6 +5,23 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Callable, Optional
 
+from db.seed import ROOMS
+
+ROOM_NAMES = {name.lower(): room_id for room_id, name, *_ in ROOMS}
+
+
+def room_id_of(text: str) -> str:
+    """"R301 Cedar", "Cedar (R301)" or "Cedar" -> R301. Anything unclear is returned unchanged."""
+    found = set()
+    for word in re.findall(r"[A-Za-z]+\d*", str(text)):
+        if re.fullmatch(r"R\d{3}", word.upper()):
+            found.add(word.upper())
+        elif word.lower() in ROOM_NAMES:
+            found.add(ROOM_NAMES[word.lower()])
+        elif word.lower() != "room":
+            return text
+    return found.pop() if len(found) == 1 else text
+
 
 class ToolError(Exception):
     def __init__(self, code: str, message: str, retryable: bool = False, data: dict = None):
@@ -95,6 +112,8 @@ def _convert(name: str, param: Param, value):
     if not isinstance(value, str):
         raise invalid("text")
     text = value.strip()
+    if param.kind == "room_id":
+        text = room_id_of(text)
     if param.kind == "date":
         try:
             return datetime.strptime(text, "%Y-%m-%d").date().isoformat()

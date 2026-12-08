@@ -40,7 +40,7 @@ def print_step(record: dict) -> None:
     elif event == "grounding" and not record["ok"]:
         print(f"  [guard] reply did not match tool results: {record['problems']}")
     elif event in ("invalid_output", "output_check_failed", "recovered", "self_confirmation",
-                   "finished_after_change", "repeat_blocked", "false_claim_blocked", "loop_stopped", "llm_error"):
+                   "finished_after_change", "room_not_asked", "looked_up_for_model", "repeat_blocked", "false_claim_blocked", "loop_stopped", "llm_error"):
         print(f"  [guard] {event} {record.get('reason') or record.get('error') or ''}")
 
 

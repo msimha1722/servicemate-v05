@@ -47,7 +47,7 @@ def load_config(**overrides) -> Config:
         "max_steps": int(env("SERVICEMATE_MAX_STEPS", "6")),
         "max_invalid_outputs": 2,
         "max_blocked_repeats": 2,
-        "prompt_style": env("SERVICEMATE_PROMPT", "v3"),
+        "prompt_style": env("SERVICEMATE_PROMPT", "v4"),
         "retry_temperature": float(env("SERVICEMATE_RETRY_TEMPERATURE", "0.3")),
         "compact_tools": env("SERVICEMATE_COMPACT_TOOLS", "1") == "1",
         "grounding": env("SERVICEMATE_GROUNDING", "1") == "1",

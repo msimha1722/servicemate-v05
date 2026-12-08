@@ -126,3 +126,25 @@ Same 35 single-session cases, 3 repeats:
 | Reply check flagged "You have already booked R102" as a false availability claim | Respond | M1-08 in `temp-0.3`, `temp-0.7`, `short-summary` |
 
 The reply check fired 4 times in the whole run: 3 false alarms and 1 borderline ("R101 is not available for 20 people").
+
+## Sixth lab run: second full run (8 December)
+
+Log: `logs/lab_run2.jsonl` (unedited). Code `2e772ab`, 57 cases, prompt `v3`, `qwen2.5:7b` default.
+
+| Measure | Run | Result |
+|---|---|---|
+| ReAct, all cases, 3 repeats | `5359e9a1` | 151/171 |
+| ReAct, unseen cases H-01 to H-13 | `5359e9a1` | 29/39 |
+| ReAct against baseline, same single-session cases | `5359e9a1`, `6e9d0504` | 119/138 against 103/138 |
+| `llama3.1:8b`, same prompt | `a8b4c458` | 133/171 |
+
+**29/39 is the independent figure.** The unseen cases were committed before the changes in `2e772ab`. Some fixes below were chosen from them, so later scores on H cases are not independent.
+
+| What went wrong | Step | Evidence (case) |
+|---|---|---|
+| The prompt showed choices as `"a" \| "b"`; with two requests Qwen copied that, which is not JSON. Ollama's JSON mode then stopped with "token repeat limit reached" | Model call, Plan | M1-04, H-06 |
+| Asked for a booking ID instead of looking it up | Plan | M1-04, H-04 |
+| Sent `"R301 Cedar"` as the room ID | Act | P-11 |
+| Asked for "only Orchid", proposed another room | Plan | H-13 |
+| The reply check replaced a true statement about the customer's own booking; every hit in the run was a false alarm | Respond | M1-08, M1-02 |
+| A reply claimed a cancellation that had not happened; it was blocked | Respond | H-06 (the guard worked) |

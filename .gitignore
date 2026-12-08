@@ -4,3 +4,5 @@ __pycache__/
 data/
 logs/dev*.jsonl
 .DS_Store
+# server logs are large and not needed by the report
+ollama*.log

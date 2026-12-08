@@ -35,6 +35,8 @@ Think (model returns a JSON decision), act (the code checks and runs one tool), 
 | Invalid outputs tolerated | 2 |
 | Single request whose change was confirmed | ends without another model call |
 | Model asks for confirmation itself | sent back once |
+| Model asks for a booking ID | the code lists the customer's bookings and continues |
+| Another room after "only <room>" | refused; the loop stops at the second try |
 | Identical failed call | blocked; the loop stops at the second block |
 | Temporary tool failure | the tool layer retries once after 0.5 s with the same action ID |
 | Model unreachable | stops and says nothing further changed |

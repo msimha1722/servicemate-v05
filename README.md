@@ -74,7 +74,7 @@ python -m eval.summarize logs/final.jsonl
 ```
 
 ```bash
-python -m eval.cost logs/final.jsonl main compact
+python -m eval.cost logs/final.jsonl full-tools main
 ```
 
 ```bash

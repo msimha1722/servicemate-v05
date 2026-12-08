@@ -4,16 +4,18 @@ Results are filled in only from the final lab log.
 
 ## 5(a) Model comparison
 
-`llama3.1:8b` against `qwen2.5:7b` (runs `main` and `model-2`). Quality: end-state success, first-action accuracy. Speed: mean ms per call, seconds per case. Cost: tokens per case.
+`qwen2.5:7b` (run `main`) against `llama3.1:8b` (run `model-2`). Quality: end-state success, first-action accuracy. Speed: mean ms per call, seconds per case. Cost: tokens per case.
+
+`qwen2.5:7b` became the default after the first full run: on the same 35 single-session cases with prompt `v2` it passed 87/105 against 58/105 (`logs/lab_full_run1.jsonl`).
 
 ## 5(b) Optimisation
 
-Shorter tool descriptions (`SERVICEMATE_COMPACT_TOOLS=1`, run `compact`). Keep it only if success does not drop. The router and the code-only memory and rule answers also avoid model calls.
+Shorter tool descriptions (`SERVICEMATE_COMPACT_TOOLS=1`, now the default): compare run `full-tools` (before) with `main` (after). The router, the code-only memory and rule answers, and ending a single request after its confirmed change also avoid model calls.
 
 ## 5(c) Monthly cost
 
 ```bash
-python -m eval.cost logs/final.jsonl main compact --requests-per-day 200
+python -m eval.cost logs/final.jsonl full-tools main --requests-per-day 200
 ```
 
 State the assumptions it prints and justify the daily workload. Check the GPU and API prices before quoting them.

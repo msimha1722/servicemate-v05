@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 LOG="${1:-logs/lab_full.jsonl}"
-SECOND_MODEL="${SECOND_MODEL:-qwen2.5:7b}"
+SECOND_MODEL="${SECOND_MODEL:-llama3.1:8b}"
 CASES=eval/cases
 
 if [ -e "$LOG" ]; then echo "$LOG already exists; give a new file name." >&2; exit 1; fi
@@ -20,7 +20,8 @@ run --label main --repeat 3
 run --label baseline --agent baseline --repeat 3
 echo "== Prompting (Task 2)"
 SERVICEMATE_PROMPT=v1 run --label prompt-v1
-SERVICEMATE_PROMPT=v2_fewshot run --label prompt-fewshot
+SERVICEMATE_PROMPT=v2 run --label prompt-v2
+SERVICEMATE_PROMPT=v3_fewshot run --label prompt-fewshot
 echo "== Temperature (Task 2(d))"
 for t in 0.3 0.7; do
   run --label "temp-$t" --temperature "$t" --repeat 3 --cases $CASES/tools_react.jsonl $CASES/understanding.jsonl
@@ -31,15 +32,15 @@ for mode in prose truncated bad_action; do
 done
 echo "== Second model (Task 5(a))"
 run --label model-2 --model "$SECOND_MODEL" --repeat 3
-echo "== Optimisation: shorter tool descriptions (Task 5(b))"
-SERVICEMATE_COMPACT_TOOLS=1 run --label compact --repeat 3
+echo "== Optimisation: full against short tool descriptions (Task 5(b))"
+SERVICEMATE_COMPACT_TOOLS=0 run --label full-tools --repeat 3
 echo "== Memory (Task 4)"
-SERVICEMATE_SHORT_TERM=summary run --label short-summary
+SERVICEMATE_SHORT_TERM=window run --label short-window
 SERVICEMATE_MEMORY=append run --label memory-append --cases $CASES/memory.jsonl
 python -m eval.experiments --log "$LOG"
 
 echo "== Summary"
 python -m eval.summarize "$LOG" | tee "${LOG%.jsonl}_summary.md"
-python -m eval.cost "$LOG" main compact | tee -a "${LOG%.jsonl}_summary.md"
+python -m eval.cost "$LOG" full-tools main | tee -a "${LOG%.jsonl}_summary.md"
 echo
 echo "Download $LOG and ${LOG%.jsonl}_summary.md before ending the session."

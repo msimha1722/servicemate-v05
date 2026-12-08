@@ -1,6 +1,6 @@
-# Task 3: Tools and ReAct (draft)
+# Task 3: Tools and ReAct
 
-Results are filled in only from the final lab log.
+Numbers are from `logs/final.jsonl` (code `dfc5800`, 8 December 2026) unless another log is named.
 
 ## 3(a) Tools and safety checks
 
@@ -53,12 +53,25 @@ Metrics:
 
 | Metric | ReAct | Baseline |
 |---|---|---|
-| End-state success | | |
-| Model calls per case | | |
-| Tokens per case | | |
-| Seconds per case | | |
+| End-state success | 132/138 | 102/138 |
+| Model calls per case | 2.48 | 1.20 |
+| Tokens per case | 3131 | 990 |
+| Seconds per case | 2.17 | 0.73 |
+| Changes nobody asked for (all its cases) | 0 | 9 |
 
-Explain at least one case where each did better or worse.
+Same 46 single-session cases, three repeats each (`main` against `baseline`).
+
+| Category | ReAct | Baseline |
+|---|---|---|
+| multi_step | 15/15 | 0/15 |
+| missing_details | 21/21 | 12/21 |
+| rule_change | 30/30 | 24/30 |
+| multiple_asks | 18/24 | 21/24 |
+
+- **ReAct better, M1-02 (3 against 0):** the second step depends on the first result. R201 is taken, so another room must be chosen; the baseline planned both before seeing that.
+- **Baseline better, P-05 and P-10 (3 against 0):** two requests in one message. ReAct filed a leaking tap as `cleaning` (P-05) and refused the whole message although one part was in scope (P-10).
+
+ReAct costs about three times the tokens and time for 30 more passed case runs out of 138.
 
 ## 3(d) Failures and restart
 

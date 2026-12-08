@@ -1,4 +1,4 @@
-# Task 1: Design (draft)
+# Task 1: Design
 
 ## 1(a) Service description
 
@@ -63,10 +63,23 @@ flowchart TD
 
 ## 1(d) Agent lifecycle
 
-Take this from the final lab log:
+Case M1-02, run `main` (`37844aaa`), conversation `bbf4ce67` in `logs/final.jsonl`. Reproduce with:
 
 ```bash
-python -m eval.lifecycle logs/final.jsonl
+python -m eval.lifecycle logs/final.jsonl bbf4ce67
 ```
 
-Pick one multi-step conversation (for example case M1-01) and paste the output here with a short explanation of each stage.
+Request: "Book room R201 on 2026-12-14 from 10:00 to 11:00 for 8 people. If it is taken, book another free room that fits."
+
+| Stage | What happened | Tokens (prompt + reply) | Time |
+|---|---|---|---|
+| Understand | Router found no fixed path: agent | no model call | |
+| Plan, step 1 | `book_room` R201 | 920 + 151 | 1129 ms |
+| Act, observe | Check refused it: "R201 is already booked for part of that time" | no model call | |
+| Plan, step 2 | Replanned: `book_room` R301 | 1151 + 125 | 885 ms |
+| Respond | "Please confirm: Book Cedar (R301) ..." | no model call | |
+| Act | Customer said yes; booking B1005 written with an action ID | no model call | |
+| Plan, step 3 | Model wrote a reply but marked it `tool`; the parser read it as a reply | 1551 + 95 | 892 ms |
+| Respond | "Done: booking B1005 is confirmed for R301 ..." | no model call | |
+
+Total: 3622 prompt and 371 reply tokens in three model calls. The prompt grows at each step because earlier results are sent back.

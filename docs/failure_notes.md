@@ -177,3 +177,17 @@ Fixes made after this run (code only; the prompt is unchanged):
 Replaying the 507 rejected replies of this run (injected damage excluded) through the new parser: 410 are read as replies, 61 are empty finals after a change and 36 are still rejected. This is a check of the parser only, not a new result.
 
 P-05 and P-10 are left unfixed and reported as limitations.
+
+## Eighth lab run: final run (8 December)
+
+Log: `logs/final.jsonl` (unedited). Code `dfc5800`. Chat sessions for the screenshots: `logs/demo.jsonl`.
+
+| Measure | Run | Result |
+|---|---|---|
+| ReAct, all cases, 3 repeats | `37844aaa` | 165/171 |
+| ReAct against baseline, same single-session cases | `37844aaa`, `ddc31748` | 132/138 against 102/138 |
+| `llama3.1:8b` | `8810e976` | 139/171 |
+
+The two fixes made after run 3 held: no `main` case showed the "could not understand" text (27 before), invalid outputs fell from 94 to 5 and stopped loops from 32 to 2.
+
+Still failing, all three repeats: P-05 (leaking tap filed as `cleaning`) and P-10 (whole message refused). Both are known limitations. P-04 reached the step limit in two repeats.

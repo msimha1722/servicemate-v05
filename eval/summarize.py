@@ -29,6 +29,9 @@ def summarize(records: list) -> dict:
                 if f"first_{name}_ok" in r:
                     row[f"{name}_ok"] += r[f"first_{name}_ok"]
                     row[f"{name}_n"] += 1
+            if r["case_id"].startswith("H-"):
+                row["unseen"] += r["passed"]
+                row["unseen_n"] += 1
             categories[(key, r["category"])][0] += r["passed"]
             categories[(key, r["category"])][1] += 1
         elif event == "llm_call":
@@ -72,8 +75,9 @@ def _ratio(ok, n):
 def main() -> None:
     data = summarize(read_log(sys.argv[1]))
     totals = data["totals"].items()
-    _table("Quality", ["Run", "Label", "Model", "Passed", "First action", "First intent"],
-           [(*key, _ratio(r["passed"], r["cases"]), _ratio(r["action_ok"], r["action_n"]),
+    _table("Quality", ["Run", "Label", "Model", "Passed", "Unseen cases (H)", "First action", "First intent"],
+           [(*key, _ratio(r["passed"], r["cases"]), _ratio(r["unseen"], r["unseen_n"]),
+             _ratio(r["action_ok"], r["action_n"]),
              _ratio(r["intent_ok"], r["intent_n"])) for key, r in totals])
     _table("Speed and tokens", ["Run", "Label", "LLM calls", "Prompt tokens", "Reply tokens",
                                 "Tokens/case", "Mean ms/call", "Mean s/case", "Tool calls", "Tool errors"],

@@ -21,6 +21,7 @@ from agent.logger import EventLog
 from config import ROOT, load_config
 from db import init_db
 from db.seed import BOOKINGS, TICKETS
+from llm import LLMError
 from main import make_llm
 from memory import privacy
 from tools import ToolRegistry
@@ -171,6 +172,10 @@ def main() -> None:
     log.write("run_start", agent=args.agent, label=args.label or args.agent, python=platform.python_version(),
               llm=llm.metadata(), cases=len(cases), repeat=args.repeat, settings=config.settings(),
               corrupt=args.corrupt)
+    try:  # load the model before timing starts; not logged as a call
+        llm.chat([{"role": "user", "content": "Reply with {}"}])
+    except LLMError as error:
+        parser.error(str(error))
     passed = total = 0
     with tempfile.TemporaryDirectory() as workdir:
         for attempt in range(1, args.repeat + 1):

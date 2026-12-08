@@ -7,7 +7,7 @@ ServiceMate checks and books meeting rooms, cancels bookings and raises maintena
 ## Requirements
 
 - Python 3.10 or later. No third-party Python packages.
-- [Ollama](https://ollama.com) with the model `llama3.1:8b` (set `SERVICEMATE_MODEL` to use another).
+- [Ollama](https://ollama.com) with the model `qwen2.5:7b` (set `SERVICEMATE_MODEL` to use another).
 
 ## Run in BITS Prayogshala
 

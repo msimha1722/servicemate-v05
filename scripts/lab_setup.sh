@@ -3,7 +3,7 @@
 #   bash scripts/lab_setup.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
-MODEL="${SERVICEMATE_MODEL:-llama3.1:8b}"
+MODEL="${SERVICEMATE_MODEL:-qwen2.5:7b}"
 URL="http://127.0.0.1:11434/api/version"
 SUDO=""
 if [ "$(id -u)" -ne 0 ]; then SUDO="sudo"; fi

@@ -38,7 +38,7 @@ class Config:
 def load_config(**overrides) -> Config:
     env = os.environ.get
     values = {
-        "model": env("SERVICEMATE_MODEL", "llama3.1:8b"),
+        "model": env("SERVICEMATE_MODEL", "qwen2.5:7b"),
         "ollama_host": env("OLLAMA_URL", "http://127.0.0.1:11434"),
         "temperature": float(env("SERVICEMATE_TEMPERATURE", "0.0")),
         "seed": int(env("SERVICEMATE_SEED", "42")),
@@ -47,11 +47,11 @@ def load_config(**overrides) -> Config:
         "max_steps": int(env("SERVICEMATE_MAX_STEPS", "6")),
         "max_invalid_outputs": 2,
         "max_blocked_repeats": 2,
-        "prompt_style": env("SERVICEMATE_PROMPT", "v2"),
+        "prompt_style": env("SERVICEMATE_PROMPT", "v3"),
         "retry_temperature": float(env("SERVICEMATE_RETRY_TEMPERATURE", "0.3")),
-        "compact_tools": env("SERVICEMATE_COMPACT_TOOLS", "0") == "1",
+        "compact_tools": env("SERVICEMATE_COMPACT_TOOLS", "1") == "1",
         "grounding": env("SERVICEMATE_GROUNDING", "1") == "1",
-        "short_term": env("SERVICEMATE_SHORT_TERM", "window"),
+        "short_term": env("SERVICEMATE_SHORT_TERM", "summary"),
         "window_size": int(env("SERVICEMATE_WINDOW", "8")),
         "memory_design": env("SERVICEMATE_MEMORY", "keyed"),
         # num_ctx 4096 minus 512 kept for the reply

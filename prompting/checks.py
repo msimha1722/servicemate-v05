@@ -28,10 +28,12 @@ def _attendees_in(value) -> set:
     return set()
 
 
-def unsupported_values(tool: str, args: dict, given_text: str, observations: list) -> list:
-    """given_text is what the customer wrote plus stored memory. Returns problem messages."""
+def unsupported_values(tool: str, args: dict, given_text: str, observations: list,
+                       shown_text: str = "") -> list:
+    """given_text is what the customer wrote plus stored memory; shown_text is what we replied
+    earlier, which may have listed IDs. Returns problem messages."""
     seen = [s["observation"] for s in observations if s["observation"].get("error") != "UNSUPPORTED_VALUE"]
-    known_text = (given_text + " " + json.dumps(seen)).upper()
+    known_text = (given_text + " " + shown_text + " " + json.dumps(seen)).upper()
     problems = []
     for name in ("booking_id", "ticket_id"):
         value = str(args.get(name) or "").strip().upper()

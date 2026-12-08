@@ -4,6 +4,9 @@ import re
 from dataclasses import dataclass, field
 
 ACTIONS = ("tool", "ask_user", "final", "refuse")
+# The model asking for a yes or no itself. The application does that, from checked values.
+SELF_CONFIRM = re.compile(r"\bconfirm\b|are you sure|is that correct|shall i\b|should i\b|would you like me to",
+                          re.IGNORECASE)
 INTENTS = ("availability", "book", "move", "cancel", "list_bookings", "ticket", "ticket_status",
            "rules", "out_of_scope", "other")
 
@@ -43,7 +46,7 @@ def _load(raw: str, repairs: list):
     raise ParseError(f"Reply was not valid JSON: {first.msg}.")
 
 
-def parse(raw: str, tool_names=()) -> TurnResult:
+def parse(raw: str, tool_names=(), no_argument_tools=()) -> TurnResult:
     repairs = []
     data = _load(raw, repairs)
     if not isinstance(data, dict):
@@ -52,9 +55,23 @@ def parse(raw: str, tool_names=()) -> TurnResult:
     if action in tool_names:  # a common slip: the tool name written as the action
         action, tool = "tool", action
         repairs.append("tool_name_as_action")
+    args, message = data.get("args") or {}, data.get("message") or ""
+    text = message if isinstance(message, str) else ""
+    callable_now = tool in tool_names and isinstance(args, dict) and (args or tool in no_argument_tools)
+    if action is None and (callable_now or text.strip()):
+        if callable_now:
+            action = "tool"
+        elif data.get("intent") == "out_of_scope":
+            action = "refuse"
+        else:
+            action = "ask_user" if text.rstrip().endswith("?") else "final"
+        repairs.append("missing_action")
+    elif action in ("ask_user", "final") and callable_now and (not text.strip() or SELF_CONFIRM.search(text)):
+        # A tool call written as a reply. Safe to run: a change still needs the customer's yes.
+        action = "tool"
+        repairs.append("tool_call_marked_as_reply")
     if action not in ACTIONS:
         raise ParseError(f"'action' must be one of: {', '.join(ACTIONS)}.")
-    args, message = data.get("args") or {}, data.get("message") or ""
     if action == "tool" and not (isinstance(tool, str) and tool and isinstance(args, dict)):
         raise ParseError("A tool action needs a 'tool' name and an 'args' object.")
     if action != "tool" and not (isinstance(message, str) and message.strip()):
